@@ -24,6 +24,13 @@
    `contracts/simulator_command.example.json` (`Table.command`,
    `POST /api/command`, `sim.client.send_command`). I chose Liam's format over
    the simulator's own so the Engine did not have to change.
+5. A late bubble for the unreadable-card demo (`"late_bubble"` in a shoe file):
+   a card's bubble keeps the old total until the next card lands, as on the live
+   table, so the Engine sees two cards at once and marks both uncertain.
+6. The robot dealer and the shuffle animation (`sim/web/dealer.js`), using the
+   FanDuel live blackjack video (TTN on YouTube) as a reference for how a dealer
+   stands and works behind the table. Only ideas were taken from it: no casino
+   branding, artwork or page code.
 
 ## How the output was checked
 
@@ -38,6 +45,10 @@
   existing restart tests (fixed in the code, not the tests), and one new test
   read a dealer total the simulator does not report (fixed before it was
   committed).
+- The robot and shuffle were checked by eye in the browser (the drawing has no
+  automated tests; two tests only check the page loads the robot's script).
+  With the robot on screen, Recognition's own evaluation found and read all 191
+  bubbles on 30 saved frames and found no false bubbles.
 
 ## Not done by AI
 
