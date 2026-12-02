@@ -53,3 +53,12 @@ A move recommendation also has `hand`, `upcard`, `action` (the move to make),
 `basic_strategy` (the move without the count) and `deviation` (true when the
 count changed the move). The App's language model explains `action` and must
 never change it.
+
+## Move or bet (Engine → Simulator)
+
+The App sends each command the Engine returns with `sim.client.send_command(command)`,
+which posts it to the simulator's `POST /api/command`. The simulator checks it like a
+button press: `seat` must be the player's seat, the move must be legal for the hand being
+played, and a `bet` sets the bet to `amount` (replacing an earlier one). A refused command
+comes back as a `ValueError` with the reason. `hand_id` is recorded but not used to pick
+the hand: the simulator plays the hand whose turn it is.

@@ -145,6 +145,24 @@ class Table:
 
     # ----- actions from the page's buttons or the Engine --------------------------------
 
+    def command(self, cmd: dict) -> None:
+        """Carry out one Engine command (contracts/simulator_command.example.json):
+        {"type": "bet", "seat", "amount"} sets the bet, {"type": "move", "seat", "hand_id", "move"}
+        plays the move on the hand being played, {"type": "insurance", "seat", "take"}."""
+        if cmd.get("seat") != self.player_seat:
+            raise ValueError(f"the Engine can only act for seat {self.player_seat}")
+        kind = cmd.get("type")
+        if kind == "bet":
+            if self.seats[self.player_seat - 1].bet:
+                self.act("clear", source="engine")
+            self.act("bet", source="engine", amount=cmd["amount"])
+        elif kind == "move":
+            self.act(cmd["move"], source="engine")
+        elif kind == "insurance":
+            self.act("insurance", source="engine", take=cmd["take"])
+        else:
+            raise ValueError(f"unknown command type {kind!r}")
+
     def act(self, action: str, source: str = "button", **kw) -> None:
         me = self.seats[self.player_seat - 1]
         w = self.wait

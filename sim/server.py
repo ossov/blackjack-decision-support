@@ -109,6 +109,11 @@ class Sim:
             self.table.act(action, source=source, **body)
         return self.state()
 
+    def command(self, body: dict) -> dict:
+        with self.lock:
+            self.table.command(body)
+        return self.state()
+
     def pause(self, body: dict) -> dict:
         with self.lock:
             self.paused = (not self.paused) if "paused" not in body else bool(body["paused"])
@@ -171,6 +176,8 @@ def make_handler(sim: Sim):
                 body = json.loads(self.rfile.read(length) or b"{}")
                 if self.path == "/api/action":
                     return self._json(200, sim.action(body))
+                if self.path == "/api/command":
+                    return self._json(200, sim.command(body))
                 if self.path == "/api/pause":
                     return self._json(200, sim.pause(body))
                 if self.path == "/api/restart":
