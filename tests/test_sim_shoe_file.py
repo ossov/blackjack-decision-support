@@ -51,6 +51,14 @@ def test_shoe_file_with_an_unknown_rank_is_rejected(tmp_path):
         Shoe.from_file(write_shoe(tmp_path, ["10", "Z"]))
 
 
+def test_every_demo_shoe_file_loads():
+    from pathlib import Path
+    files = sorted((Path(__file__).resolve().parent.parent / "sim" / "shoes").glob("*.json"))
+    assert files, "no demo shoe files in sim/shoes/"
+    for path in files:
+        assert len(Shoe.from_file(path).cards) == 416, path.name
+
+
 def test_shoe_option_makes_the_simulator_deal_from_the_file(tmp_path):
     path = write_shoe(tmp_path, ["9", "5", "7", "10"], seed=55)
     args = parse_args(["--shoe", str(path), "--no-others", "--history", str(tmp_path / "h.jsonl")])
