@@ -40,7 +40,10 @@ pytest
 python -m sim.server              # play by hand, or let the Engine send moves
 python -m sim.server --script     # default test script: same bet every round, plays itself
 python -m sim.server --dataset    # also saves labelled card pictures to datasets/sim/
+python -m sim.server --shoe sim/shoes/16v10_low.json --no-others   # a scripted demo shoe
 ```
+
+- A shoe file in `sim/shoes/` lists the cards dealt first (`"first": ["10", "10", "6", ...]`) and a `"seed"`. Those cards are taken out of a normal seeded 8-deck shoe and put on top, so the shoe still holds 416 cards, counts back to 0 and keeps its cut card. Each file's `"about"` says what it shows and how to run it. Restart replays the same shoe.
 
 Open http://127.0.0.1:8765. Keys: Space pause, H/S/D/P hit/stand/double/split, Y/N insurance, 1–8 chips, Enter deal, T truth panel. The Restart button (click twice) starts a new game with a new random seed and history file, and saves the report for the shoe in progress.
 

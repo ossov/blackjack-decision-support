@@ -1,0 +1,5 @@
+{
+  "about": "Demo: 16 against a dealer 10 at a low count, so the advice is hit. Run alone at the table: python -m sim.server --shoe sim/shoes/16v10_low.json --no-others. Deal order: you, dealer up card, you, dealer hole card, then your hit.",
+  "seed": 1610,
+  "first": ["10", "10", "6", "7", "5"]
+}
