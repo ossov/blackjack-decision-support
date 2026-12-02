@@ -417,8 +417,14 @@ class Table:
         yield Wait("delay", ROUND_OVER_DELAY)
 
     def _deal_to(self, seat: Seat, idx: int) -> Card:
+        place = self.shoe.position
         card = self.shoe.draw()
-        seat.hands[idx].cards.append(card)
+        hand = seat.hands[idx]
+        hand.cards.append(card)
+        hand.late = place in self.shoe.late_bubble   # the next card or the hand finishing catches up
+        if hand.late:
+            self.history.write("bubble_late", round=self.round_no, seat=seat.number, hand=idx,
+                               shoe_index=place)
         self._record_card(card, "seat", seat.number, idx, face_up=True)
         if self.shoe.cut_card_out and self.shoe.position == self.shoe.cut_index:
             self.history.write("cut_card_out", round=self.round_no, shoe_index=self.shoe.position)
@@ -592,7 +598,7 @@ class Table:
             "insurance": s.insurance,
             "hands": [{
                 "cards": [c.to_dict() for c in h.cards],
-                "bubble": bubble_text(h, active=self.active == (s.number, i)),
+                "bubble": bubble_text(h.shown(), active=self.active == (s.number, i)),
                 "bust": h.is_bust,
                 "bet": h.bet,
                 "doubled": h.doubled,

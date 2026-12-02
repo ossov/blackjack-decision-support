@@ -14,6 +14,13 @@ class Hand:
     doubled: bool = False
     finished: bool = False
     result: str | None = None  # "win", "lose", "push", "blackjack" once settled
+    late: bool = False         # the bubble has not caught up with the last card yet
+
+    def shown(self) -> "Hand":
+        """The hand as its bubble shows it: without the last card while the bubble is late."""
+        if not self.late or self.finished:
+            return self
+        return Hand(self.cards[:-1], self.bet, self.from_split, self.doubled)
 
     @property
     def hard_total(self) -> int:

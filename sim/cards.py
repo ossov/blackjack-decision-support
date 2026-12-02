@@ -53,6 +53,7 @@ class Shoe:
         random.Random(seed).shuffle(self.cards)
         self.position = 0
         self.cut_index = round(len(self.cards) * penetration)
+        self.late_bubble: set[int] = set()   # shoe places whose bubble updates late
 
     @classmethod
     def stacked(cls, ranks: list[str], suit: str = "S") -> "Shoe":
@@ -64,6 +65,7 @@ class Shoe:
         shoe.cards = [Card(r, suit) for r in ranks]
         shoe.position = 0
         shoe.cut_index = len(shoe.cards) + 1
+        shoe.late_bubble = set()
         return shoe
 
     @classmethod
@@ -80,6 +82,11 @@ class Shoe:
                 raise ValueError(f"{path}: no {rank!r} left in the shoe for the listed cards")
             top.append(shoe.cards.pop(i))
         shoe.cards = top + shoe.cards
+        # "late_bubble": places in "first" (from 0) whose bubble does not update when they land
+        for place in data.get("late_bubble", []):
+            if not 0 <= place < len(top):
+                raise ValueError(f"{path}: late_bubble place {place} is not one of the listed cards")
+            shoe.late_bubble.add(place)
         return shoe
 
     def draw(self) -> Card:
