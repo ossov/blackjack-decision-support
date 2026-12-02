@@ -44,6 +44,8 @@ python -m sim.server --shoe sim/shoes/16v10_low.json --no-others   # a scripted 
 ```
 
 - A shoe file in `sim/shoes/` lists the cards dealt first (`"first": ["10", "10", "6", ...]`) and a `"seed"`. Those cards are taken out of a normal seeded 8-deck shoe and put on top, so the shoe still holds 416 cards, counts back to 0 and keeps its cut card. Each file's `"about"` says what it shows and how to run it. Restart replays the same shoe.
+- `"late_bubble": [4]` makes the bubble stay at the old total when the card at that place in `"first"` (counted from 0) lands, as on the live table when two cards land before the bubble updates. It catches up with the hand's next card, or when the hand finishes, and each late bubble is written to the history. `unreadable_card.json` uses it for the demo's card that cannot be read.
+- Demo shoes: `16v10_low.json` (hit), `16v10_high.json` (stand), `insurance_tc3.json` (take insurance), `unreadable_card.json` (two uncertain cards left out of the count).
 
 Open http://127.0.0.1:8765. Keys: Space pause, H/S/D/P hit/stand/double/split, Y/N insurance, 1–8 chips, Enter deal, T truth panel. The Restart button (click twice) starts a new game with a new random seed and history file, and saves the report for the shoe in progress.
 
