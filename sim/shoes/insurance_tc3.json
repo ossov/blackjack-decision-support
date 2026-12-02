@@ -1,0 +1,10 @@
+{
+  "about": "Demo: insurance offered at a true count above +3, so the advice is to take it. Run alone at the table: python -m sim.server --shoe sim/shoes/insurance_tc3.json --no-others. Rounds 1-5 are warm-ups: each time you get 17 (stand) and the dealer draws small cards and busts, raising the count by 5 or 6 each. Round 6: you get 8, 9 and the dealer shows an ace at a true count of about +3.7; the dealer has blackjack (a king underneath), so insurance pays.",
+  "seed": 1612,
+  "first": ["8", "2", "9", "3", "2", "4", "5", "6",
+            "9", "4", "8", "2", "3", "2", "5", "6",
+            "8", "5", "9", "3", "4", "4", "6",
+            "9", "6", "8", "2", "2", "3", "3", "6",
+            "8", "3", "9", "4", "5", "4", "6",
+            "8", "A", "9", "K"]
+}
