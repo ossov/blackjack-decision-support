@@ -3,6 +3,7 @@
 // seats, shoe and discard tray sit where they do in the footage. The game runs in Python;
 // this page only draws /api/state and sends button presses.
 import * as THREE from "/vendor/three.module.min.js";
+import { buildDealer, updateDealer, dealtTo, shoeFill } from "/dealer.js";
 
 const W = 1920, H = 1080;
 const glCanvas = document.getElementById("gl");
@@ -406,6 +407,17 @@ function updateShoeAndTray() {
   trayStack.visible = S.discard.count > 0;
   trayStack.scale.y = h;
   trayStack.position.y = 0.6 + h / 2;
+  // while the robot shuffles, the shoe is empty until it loads the new stack
+  const fill = shoeFill(S);
+  if (fill !== null) {
+    const l = Math.max(0.2, fill * stackCm);
+    shoeStack.scale.x = l;
+    shoeStack.position.x = mouthGap + l / 2;
+    shoeStack.visible = shoeFront.visible = fill > 0;
+    shoeCut.visible = fill >= 1;
+  } else {
+    shoeStack.visible = shoeFront.visible = true;
+  }
 }
 
 // ---------------------------------------------------------------- cards and chips
@@ -532,6 +544,14 @@ function buildSeatPlates() {
 const dynamic = new THREE.Group();
 world.add(dynamic);
 let dynamicKey = "";
+// cards per hand, to tell the robot dealer where each new card went (not on the first draw)
+const cardCounts = new Map();
+let countsPrimed = false;
+const newCards = [];
+function noteCards(key, n, mesh) {
+  if (countsPrimed && mesh && n > (cardCounts.get(key) || 0)) newCards.push(mesh.position.clone());
+  cardCounts.set(key, n);
+}
 
 function rebuildDynamic() {
   // cards and chips only change when the state does
@@ -587,8 +607,10 @@ function rebuildDynamic() {
       const room = (edge.x - ax) * dir.x + (edge.z - az) * dir.z - L.world.card[1] / 2 - 1.0;
       const last = hand.cards.length - 1;
       const k = last > 0 ? Math.max(1 / 3, Math.min(1, room / (Math.abs(stepZ) * last))) : 1;
+      let lastMesh = null;
       hand.cards.forEach((c, i) => {
         const m = makeCard(c, true);
+        lastMesh = m;
         const lx = stepX * i * k, lz = stepZ * i * k;
         const ct = Math.cos(sw.cardTurn), st = Math.sin(sw.cardTurn);
         m.position.set(ax + lx * ct + lz * st, 0.12 + i * 0.08, az - lx * st + lz * ct);
@@ -596,15 +618,21 @@ function rebuildDynamic() {
         if (hand.doubled && i === 2) m.rotation.y += Math.PI / 2;   // a double card lies sideways
         dynamic.add(m);
       });
+      noteCards(`${s.seat}:${hi}`, hand.cards.length, lastMesh);
     });
   }
   const d0 = L._dealer;
+  let lastDealer = null;
   S.dealer.cards.forEach((c, i) => {
     const hidden = i === 1 && S.dealer.hole_hidden;
     const m = makeCard(c, !hidden);
     m.position.set(d0.x + i * L.world.dealer_spacing, 0.12, d0.z);
     dynamic.add(m);
+    lastDealer = m;
   });
+  noteCards("dealer", S.dealer.cards.length, lastDealer);
+  for (const s of S.seats) if (!s.hands.length) for (const k of cardCounts.keys()) if (k.startsWith(`${s.seat}:`)) cardCounts.set(k, 0);
+  countsPrimed = true;
 }
 
 // ---------------------------------------------------------------- flat overlay (the casino UI layer)
@@ -840,11 +868,15 @@ function setup() {
   buildShoe();
   buildCutCardOut();
   buildSeatPlates();
+  buildDealer(world, L, cardSideMat, new THREE.MeshStandardMaterial({ map: backTex, roughness: 0.6 }));
 }
 
 function frame() {
   if (S) {
     rebuildDynamic();
+    const now = performance.now() / 1000;
+    while (newCards.length) dealtTo(newCards.shift(), now);
+    updateDealer(S, now);
     updateShoeAndTray();
     for (const s of S.seats) {
       const p = seatPlates[s.seat];
