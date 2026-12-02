@@ -1,0 +1,19 @@
+{
+  "_about": "Engine -> Simulator, only after the Engine accepted the move. Never sent on a real table.",
+  "move": {
+    "type": "move",
+    "seat": 4,
+    "hand_id": "seat4",
+    "move": "stand"
+  },
+  "bet": {
+    "type": "bet",
+    "seat": 4,
+    "amount": 25
+  },
+  "insurance": {
+    "type": "insurance",
+    "seat": 4,
+    "take": false
+  }
+}

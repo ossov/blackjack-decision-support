@@ -10,6 +10,7 @@ __pycache__/
 .pytest_cache/
 
 # Run output
+sim/history/
 logs/
 *.log
 recordings/
@@ -22,6 +23,7 @@ recordings/
 datasets/
 runs/
 models/
+!bjds/recognise/models/
 *.pt
 *.onnx
 
@@ -33,3 +35,6 @@ models/
 .vscode/
 .idea/
 ~$*
+
+# Recognition: each computer picks its own screen area
+config/capture.json

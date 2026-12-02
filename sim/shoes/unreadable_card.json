@@ -1,0 +1,6 @@
+{
+  "about": "Demo: a card that cannot be read. Run alone at the table: python -m sim.server --shoe sim/shoes/unreadable_card.json --no-others. You get 2, 3 against a dealer 10 and hit: a 9 lands but the bubble stays at 5 (late bubble). You hit again: a 3 lands and the bubble jumps to 17, so two cards landed at once and neither can be worked out. The Engine marks both uncertain and leaves them out of the count (it counts +1, the simulator +2), then advises stand on 17. The dealer has 17: a push.",
+  "seed": 1613,
+  "first": ["2", "10", "3", "7", "9", "3"],
+  "late_bubble": [4]
+}

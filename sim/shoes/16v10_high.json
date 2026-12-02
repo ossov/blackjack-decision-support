@@ -1,0 +1,6 @@
+{
+  "about": "Demo: 16 against a dealer 10 at a high count, so the advice changes to stand. Run alone at the table: python -m sim.server --shoe sim/shoes/16v10_high.json --no-others. Round 1 is a warm-up: you get 17 (stand) and the dealer draws small cards and busts, raising the count by 6. Round 2: you get 10, 6 against a dealer 10 at a true count of about +0.6; if you stand, the dealer draws to 26 and busts.",
+  "seed": 1611,
+  "first": ["8", "2", "9", "3", "2", "4", "5", "6",
+            "10", "10", "6", "6", "10"]
+}
