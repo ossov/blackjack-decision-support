@@ -87,6 +87,8 @@ class Table:
         self.dealer = Hand()
         self.hole_hidden = True
         self.discard_count = 0
+        self.shuffle_wait: Wait | None = None   # while the dealer shuffles
+        self.shuffle_cards = 0                  # cards collected from the tray for it
         self.round_no = 0
         self.phase = "starting"
         self.active: tuple[int, int] | None = None
@@ -251,9 +253,11 @@ class Table:
             self.shoe_no += 1
             self.shoe = self.shoe.reshuffled()
             self._new_count()
-            self.discard_count = 0
+            self.shuffle_cards, self.discard_count = self.discard_count, 0
             self.history.write("shuffle", seed=self.shoe.seed, cut_index=self.shoe.cut_index)
-            yield Wait("delay", SHUFFLE_DELAY)
+            self.shuffle_wait = Wait("delay", SHUFFLE_DELAY)
+            yield self.shuffle_wait
+            self.shuffle_wait = None
         self.round_no += 1
         self.phase = "betting"
         self.message = "PLACE YOUR BETS"
@@ -580,12 +584,23 @@ class Table:
                 "cut_card_out": self.shoe.cut_card_out,
             },
             "discard": {"count": self.discard_count},
+            "shuffle": self._shuffle_dict(),
             "truth": {"running_count": self.running, "true_count": self.true_count,
                       "decks_left": round(self.decks_left, 2), "cards_seen": self.cards_seen,
                       "last_card": self.last_card, "shoe": self.shoe_no},
             "min_bet": self.rules.min_bet,
             "max_bet": self.rules.max_bet,
         }
+
+    def _shuffle_dict(self) -> dict | None:
+        """The shuffle in progress for the page to animate: collect the tray (first quarter),
+        riffle, then load the shoe with the cut card (last 15%)."""
+        w = self.shuffle_wait
+        if w is None or self.wait is not w:
+            return None
+        progress = round(min(max(1 - w.remaining / SHUFFLE_DELAY, 0.0), 1.0), 3)
+        stage = "collect" if progress < 0.25 else "riffle" if progress < 0.85 else "load"
+        return {"stage": stage, "progress": progress, "cards": self.shuffle_cards}
 
     def _seat_dict(self, s: Seat) -> dict:
         return {
