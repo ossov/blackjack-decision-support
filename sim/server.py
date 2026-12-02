@@ -57,11 +57,16 @@ class Sim:
             (self.dataset_dir / "classes.txt").write_text("\n".join(CLASSES) + "\n")
 
     def _new_table(self, history: Path | None = None) -> None:
-        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-        history = history or self.history_dir / f"{stamp}-seed{self.args.seed}.jsonl"
-        rules = Rules(penetration=self.args.penetration)
         a = self.args
-        self.table = Table(shoe=Shoe(seed=a.seed, decks=rules.decks, penetration=rules.penetration),
+        rules = Rules(penetration=a.penetration)
+        if getattr(a, "shoe", None):   # a scripted shoe file: its own seed, its listed cards first (restart replays it)
+            shoe = Shoe.from_file(a.shoe, decks=rules.decks, penetration=rules.penetration)
+            a.seed = shoe.seed
+        else:
+            shoe = Shoe(seed=a.seed, decks=rules.decks, penetration=rules.penetration)
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        history = history or self.history_dir / f"{stamp}-seed{a.seed}.jsonl"
+        self.table = Table(shoe=shoe,
                            rules=rules, player_seat=a.seat, balance=a.balance,
                            other_players=not a.no_others,
                            auto_bet=a.bet if a.script else None, auto_play=a.script,
@@ -179,7 +184,7 @@ def make_handler(sim: Sim):
     return Handler
 
 
-def main(argv=None):
+def parse_args(argv=None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description="Blackjack table simulator")
     p.add_argument("--seed", type=int, default=None, help="shoe seed to replay a game (default: random)")
     p.add_argument("--port", type=int, default=8765)
@@ -192,9 +197,15 @@ def main(argv=None):
     p.add_argument("--speed", type=float, default=1.0, help="game speed multiplier")
     p.add_argument("--dataset", action="store_true", help="save labelled card pictures")
     p.add_argument("--history", type=Path, default=None, help="simulator history file (.jsonl)")
+    p.add_argument("--shoe", type=Path, default=None,
+                   help="scripted shoe file (JSON) whose cards are dealt first, e.g. sim/shoes/16v10_low.json")
     args = p.parse_args(argv)
     args.seed = choose_seed(args.seed)
+    return args
 
+
+def main(argv=None):
+    args = parse_args(argv)
     sim = Sim(args)
     try:
         server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(sim))

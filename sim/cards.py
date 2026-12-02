@@ -1,8 +1,10 @@
 """Cards, the 8-deck shoe and the Hi-Lo count value of each card."""
 from __future__ import annotations
 
+import json
 import random
 from dataclasses import dataclass
+from pathlib import Path
 
 RANKS = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"]
 SUITS = ["S", "H", "D", "C"]
@@ -62,6 +64,22 @@ class Shoe:
         shoe.cards = [Card(r, suit) for r in ranks]
         shoe.position = 0
         shoe.cut_index = len(shoe.cards) + 1
+        return shoe
+
+    @classmethod
+    def from_file(cls, path, decks: int = 8, penetration: float = 0.5) -> "Shoe":
+        """A seeded shoe whose first cards are the ranks listed in a JSON shoe file
+        ({"seed": n, "first": ["10", "6", ...]}). The listed cards are taken out of the
+        shuffled shoe and put on top, so it still holds every card and counts back to 0."""
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        shoe = cls(seed=data["seed"], decks=decks, penetration=penetration)
+        top = []
+        for rank in data["first"]:
+            i = next((i for i, c in enumerate(shoe.cards) if c.rank == rank), None)
+            if i is None:
+                raise ValueError(f"{path}: no {rank!r} left in the shoe for the listed cards")
+            top.append(shoe.cards.pop(i))
+        shoe.cards = top + shoe.cards
         return shoe
 
     def draw(self) -> Card:
