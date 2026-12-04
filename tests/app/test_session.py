@@ -178,3 +178,28 @@ def test_no_move_is_advised_while_another_seat_is_playing():
     state = s.step(dict(others_turn, active_hand="seat4"))
     assert state.advice.action == "hit"
     assert sent[1:] == [{"type": "move", "seat": SEAT, "hand_id": "seat4", "move": "hit"}]
+
+
+NOT_READY = {"phase": "player_turn", "legal_moves": [], "insurance_offered": False}
+READY = {"phase": "player_turn", "legal_moves": ["hit", "stand", "double"], "insurance_offered": False}
+
+
+def test_a_move_waits_until_the_simulator_is_ready_for_it_and_the_engine_hears_of_it_only_then():
+    s, sent = new_session()
+    s.step(reading("betting"))
+    s.step(reading("dealing", "10", "10", active=False))
+    s.step(reading("player_turn", "16", "10"), sim_state=NOT_READY)
+    s.choose("double")
+    assert sent == [] and not any(e["event"] == "move" for e in s.engine.log.events)
+    s.step(reading("player_turn", "16", "10"), sim_state=READY)
+    assert sent == [{"type": "move", "seat": SEAT, "hand_id": "seat4", "move": "double"}]
+
+
+def test_a_waiting_move_is_dropped_if_the_table_moves_on():
+    s, sent = new_session()
+    s.step(reading("betting"))
+    s.step(reading("dealing", "10", "10", active=False))
+    s.step(reading("player_turn", "16", "10"), sim_state=NOT_READY)
+    s.choose("hit")
+    s.step(reading("player_turn", "20", "10"), sim_state=READY)      # a different hand now
+    assert sent == []
