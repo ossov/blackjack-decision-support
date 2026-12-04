@@ -59,3 +59,20 @@ def test_autoplay_is_refused_on_a_real_table():
     import pytest
     with pytest.raises(SystemExit):
         parse_args(["--real", "--autoplay"])
+
+
+SAVED = {"left": 148, "top": 152, "width": 1690, "height": 910}
+
+
+def test_in_the_simulator_the_capture_area_is_where_the_page_says_its_table_is():
+    from bjds.app.run import capture_area
+    view = {"left": 0.4, "top": 62.2, "width": 1690.3, "height": 909.6, "visible": True, "zoom": 1}
+    assert capture_area(view, SAVED) == {"left": 0, "top": 62, "width": 1690, "height": 910}
+
+
+def test_the_saved_area_is_used_when_the_page_is_hidden_zoomed_or_silent():
+    from bjds.app.run import capture_area
+    view = {"left": 0, "top": 62, "width": 1690, "height": 910, "visible": True, "zoom": 1}
+    assert capture_area(None, SAVED) == SAVED
+    assert capture_area(dict(view, visible=False), SAVED) == SAVED
+    assert capture_area(dict(view, zoom=1.25), SAVED) == SAVED
