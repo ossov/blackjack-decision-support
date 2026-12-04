@@ -74,6 +74,24 @@ python -m bjds.recognise.glyphs train datasets/sim --half   # rebuild the charac
 - Live view: `python -m bjds.recognise.live --check http://127.0.0.1:8765` opens a window showing each bubble found and the text read. The readings go through the Engine, and the window shows the Engine's running and true count; with `--check` it also shows the simulator's count (green when they agree, red when not) and marks misread bubbles. The first run asks you to drag a box around the video area (saved in `config/capture.json`).
 - `python -m bjds.recognise.evaluate datasets/sim --count` replays saved frames through Recognition and the Engine and reports how often the Engine's count matches the simulator's.
 
+## App (Component 4): the overlay, and everything with one command
+
+```bash
+pip install -e ".[recognise,app]"
+python -m bjds.app                       # starts the simulator, opens it, shows the overlay
+python -m bjds.app --voice               # also speaks the advice and listens for your move
+python -m bjds.app --llm qwen2.5:1.5b    # a local Ollama model words the advice (checked against the move)
+python -m bjds.app --autoplay            # simulator only: takes the recommended choice each time (testing)
+python -m bjds.app -- --shoe sim/shoes/16v10_low.json --no-others   # simulator options after --
+python -m bjds.app --real                # real table: advice only, nothing is ever sent
+```
+
+- Each frame: screen capture -> Recognition (bubbles) -> Engine (cards, count, move) -> advice -> overlay (and Voice). The player's choice goes to the Engine, which checks it; in the simulator the Engine's command is then sent to the simulator. With `--real` nothing is sent and the simulator is never asked.
+- The overlay is two floating panels in the top corners of the table, behind the dealer, clear of every bubble, seat, card, the timer and the stage text (`bjds/app/placement.py`). The left panel (count, bankroll, cards read, advice, "You chose: Hit") lets clicks pass through. The right panel holds the backup buttons, showing only what is allowed now; click it once and the keys work too (H S D P, Y N, 1-5 for bets). Both panels are hidden from screen capture, so Recognition never reads them (measured: 0% of the overlay in an `mss` capture).
+- The advice sentence starts with the Engine's move. A local model may reword it (`--llm`), but a sentence that does not start with the move, or names another move, is replaced by the template sentence. Uncertain cards are not shown, only counted ("1 uncertain card (not counted)").
+- **Simulator only:** Recognition does not read the game stage, discard tray or cut card from the screen yet, so in the simulator the App takes them from `GET /api/state` (`bjds/app/sim_hints.py`). Bubbles and cards always come from the screen. On a real table the stage comes from the screen only, so insurance and shuffles are not detected there yet.
+- Session log: `logs/app-<date-time>.jsonl` (the Engine's events plus `app_advice`, `app_choice`, `app_voice_fallback` and an `app_summary` with frame timing and, in a fresh simulator, how often the count matched the simulator's). Ctrl+C prints the summary.
+
 ## Licence
 
 This project is licensed under the GNU Affero General Public License v3.0 (see `LICENSE`).
@@ -84,11 +102,16 @@ This project is licensed under the GNU Affero General Public License v3.0 (see `
 |---|---|---|
 | Ultralytics YOLO | AGPL-3.0 | Card detector |
 | Piper | GPL-3.0 | Text-to-speech |
+| Whisper weights and `mlx-whisper` | MIT | Voice: hearing the move |
+| Silero VAD | MIT | Voice: knowing when the player stopped talking |
+| `sounddevice` | MIT | Voice: microphone and beeps |
 | three.js (r170, in `sim/web/vendor/`) | MIT | 3D drawing of the simulated table |
 | OpenCV (`opencv-python`) | Apache-2.0 | Recognition: finding bubbles; the live viewer window |
 | NumPy | BSD-3-Clause | Image arrays and the character classifier |
 | Tesseract 5 and `pytesseract` | Apache-2.0 | Recognition: backup text reader |
 | `mss` | MIT | Recognition: screen capture |
+| PyObjC (`pyobjc-framework-Cocoa`) | MIT | App: the overlay windows on macOS |
+| Ollama (optional, `--llm`) | MIT | App: runs a local model for the advice sentence (the model's own licence applies too) |
 
 Any further library is added here, with its licence, before it is used.
 

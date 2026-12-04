@@ -9,7 +9,7 @@ the example and the test fails until the code matches.
 |---|---|---|---|
 | Table reading | Recognition → Engine | `table_reading.example.json` | Engine side done |
 | Recommendation | Engine → App | `recommendation.move.example.json`, `recommendation.bet.example.json`, `recommendation.insurance.example.json` | Done |
-| Advice | App → Voice | `advice.example.json` | Draft: App and Voice to confirm |
+| Advice | App → Voice | `advice.example.json` | App side done (local build); Voice to confirm |
 | Player's move | Voice → App | `player_move.example.json` | Draft: App and Voice to confirm |
 | Player's action | App → Engine | `player_action.example.json` | Done |
 | Move or bet | Engine → Simulator | `simulator_command.example.json` | Done; never sent on a real table |
