@@ -49,3 +49,13 @@ def test_on_a_real_table_the_stage_comes_only_from_the_screen():
     pipe = Pipeline(None, fetch=lambda url: (_ for _ in ()).throw(AssertionError("asked the simulator")))
     reading, state = pipe.reading(cv2.imread(str(FRAME)))
     assert state is None and reading["stage"] in ("dealing", "player_turn")
+
+
+def test_each_session_gets_its_own_log_file():
+    assert parse_args([]).log.name.startswith("app-") and parse_args([]).log.suffix == ".jsonl"
+
+
+def test_autoplay_is_refused_on_a_real_table():
+    import pytest
+    with pytest.raises(SystemExit):
+        parse_args(["--real", "--autoplay"])

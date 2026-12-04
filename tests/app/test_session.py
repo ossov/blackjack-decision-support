@@ -138,3 +138,11 @@ def test_each_step_is_timed_for_the_measurement_summary():
     deal_16_against_10(s)
     summary = s.stats.summary()
     assert summary["frames"] == 3 and summary["median_ms"] >= 0
+
+
+def test_autoplay_in_the_simulator_takes_the_recommended_choice():
+    s, sent = new_session(autoplay=True)
+    s.step(reading("betting"))
+    deal_16_against_10(s)
+    assert sent == [{"type": "bet", "seat": SEAT, "amount": 10.0},
+                    {"type": "move", "seat": SEAT, "hand_id": "seat4", "move": "hit"}]
