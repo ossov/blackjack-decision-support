@@ -90,11 +90,15 @@ class Session:
         self._rec_key: tuple | None = None
         self._token = 0
         self._lock = threading.RLock()
+        self._sim_state: dict | None = None      # simulator only: is it ready for the player's choice?
+        self._pending: tuple | None = None        # (action, source, amount, token) waiting for it
 
     # ---------------------------------------------------------------- readings
-    def step(self, reading: dict, since: float | None = None) -> OverlayState:
-        """since: time.perf_counter() when the screen was captured, so the timing covers the whole frame."""
+    def step(self, reading: dict, since: float | None = None, sim_state: dict | None = None) -> OverlayState:
+        """since: time.perf_counter() when the screen was captured, so the timing covers the whole frame.
+        sim_state: the simulator's state (simulator only), to hold a choice until it can be carried out."""
         start = time.perf_counter() if since is None else since
+        self._sim_state = sim_state
         with self._lock:
             out = self.engine.process(reading)
             rec = out.recommendation
@@ -128,6 +132,11 @@ class Session:
                            and self.voice and not self.autoplay)
             if start_voice:
                 self.state = replace(self.state, listening=True)
+        pending = self._pending
+        if pending is not None and (pending[3] != self._token or self._ready(pending[0])):
+            self._pending = None
+            if pending[3] == self._token:
+                self._carry_out(*pending[:3])
         if new and rec is not None and self.autoplay:
             self.choose("bet" if rec["kind"] == "bet" else rec["action"], source="autoplay",
                         amount=rec.get("amount") if rec["kind"] == "bet" else None)
@@ -144,6 +153,27 @@ class Session:
             if token is not None and token != self._token:
                 self.engine.log.write("app_stale_choice", action=action, source=source, token=token)
                 return self.state
+            if not self._ready(action):
+                # the screen shows the turn a moment before the simulator takes moves: wait for it,
+                # and tell the Engine only when the move is carried out
+                self._pending = (action, source, amount, self._token)
+                self.engine.log.write("app_choice_waiting", action=action, source=source)
+                self.state = replace(self.state, message="Waiting for the table...", listening=False)
+                return self.state
+            return self._carry_out(action, source, amount)
+
+    def _ready(self, action: str) -> bool:
+        s = self._sim_state
+        if s is None or self.send is None:
+            return True
+        if action == "bet":
+            return s.get("phase") == "betting"
+        if action in ("yes", "no"):
+            return bool(s.get("insurance_offered"))
+        return action in (s.get("legal_moves") or [])
+
+    def _carry_out(self, action: str, source: str, amount: float | None) -> OverlayState:
+        with self._lock:
             if action == "bet":
                 result = self.engine.submit_bet(float(amount))
             elif action in ("yes", "no"):

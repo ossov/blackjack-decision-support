@@ -148,7 +148,7 @@ def main(argv=None) -> None:
                     session.engine.log.write("app_capture_area", **area)
             captured = time.perf_counter()
             reading, state = pipe.reading(grabber.grab())
-            overlay.show_soon(session.step(reading, since=captured))
+            overlay.show_soon(session.step(reading, since=captured, sim_state=state))
             if compare_count and state and state.get("truth"):
                 session.stats.check_count(session.engine.counter.running, state["truth"]["running_count"])
             time.sleep(max(0.0, period - (time.time() - start)))
