@@ -1,0 +1,140 @@
+"""The App's session: table readings in, overlay state out; the player's choice goes to the
+Engine and, in the simulator only, on to the simulator."""
+from bjds.app.session import Session, hud_lines
+from bjds.engine import Engine, EngineSettings
+
+SEAT = 4
+
+
+def reading(stage, hand=None, dealer=None, active=True):
+    hands = [{"hand_id": "seat4", "seat": SEAT, "bubble": hand}] if hand else []
+    return {"stage": stage, "hands": hands, "dealer": {"bubble": dealer} if dealer else None,
+            "active_hand": "seat4" if hand and active else None}
+
+
+def new_session(real_table=False, **kw):
+    engine = Engine(EngineSettings(player_seat=SEAT, log_readings=False), real_table=real_table)
+    sent = []
+    kw.setdefault("send", None if real_table else sent.append)
+    return Session(engine, **kw), sent
+
+
+def deal_16_against_10(s):
+    s.step(reading("betting"))
+    s.step(reading("dealing", "10", "10", active=False))
+    return s.step(reading("player_turn", "16", "10"))
+
+
+def test_betting_shows_the_suggested_bet_and_bet_buttons():
+    s, _ = new_session()
+    state = s.step(reading("betting"))
+    assert state.advice.text.startswith("Bet $10")
+    assert state.buttons[0].label == "Bet $10" and state.buttons[0].recommended
+
+
+def test_a_chosen_bet_goes_to_the_engine_then_the_simulator():
+    s, sent = new_session()
+    s.step(reading("betting"))
+    s.choose("bet", amount=10)
+    assert sent == [{"type": "bet", "seat": SEAT, "amount": 10}]
+    assert s.state.choice == "You bet: $10"
+
+
+def test_the_players_turn_shows_the_engines_move_and_its_buttons():
+    s, _ = new_session()
+    state = deal_16_against_10(s)
+    assert state.advice.action == "hit" and state.advice.text.startswith("Hit.")
+    assert [b.action for b in state.buttons] == ["hit", "stand", "double"]
+
+
+def test_voice_is_asked_once_per_new_piece_of_advice():
+    turns = []
+    s, _ = new_session(voice=lambda advice, phase, legal, token: turns.append((advice.action, phase, legal)))
+    deal_16_against_10(s)
+    s.step(reading("player_turn", "16", "10"))          # same table: no new turn
+    assert turns == [("hit", "turn", frozenset({"hit", "stand", "double"}))]
+
+
+def test_a_move_heard_by_voice_is_carried_out():
+    tokens = []
+    s, sent = new_session(voice=lambda advice, phase, legal, token: tokens.append(token))
+    deal_16_against_10(s)
+    s.choose("hit", source="voice", token=tokens[0])
+    assert sent == [{"type": "move", "seat": SEAT, "hand_id": "seat4", "move": "hit"}]
+    assert s.state.choice == "You chose: Hit"
+
+
+def test_a_late_voice_result_for_old_advice_is_ignored():
+    tokens = []
+    s, sent = new_session(voice=lambda advice, phase, legal, token: tokens.append(token))
+    deal_16_against_10(s)
+    s.step(reading("player_turn", "19", "10"))          # the hand changed: new advice
+    s.choose("hit", source="voice", token=tokens[0])
+    assert sent == []
+
+
+def test_when_voice_gives_up_the_player_is_told_to_use_the_buttons():
+    tokens = []
+    s, _ = new_session(voice=lambda advice, phase, legal, token: tokens.append(token))
+    deal_16_against_10(s)
+    s.voice_failed(tokens[0])
+    assert "buttons" in s.state.message
+
+
+def test_an_illegal_move_is_refused_with_the_reason_and_nothing_is_sent():
+    s, sent = new_session()
+    deal_16_against_10(s)
+    s.choose("split")
+    assert sent == [] and "non-pair" in s.state.message
+
+
+def test_a_move_the_simulator_refuses_is_shown_to_the_player():
+    def refuse(command):
+        raise ValueError("it is not your turn")
+    s, _ = new_session(send=refuse)
+    deal_16_against_10(s)
+    s.choose("hit")
+    assert "not your turn" in s.state.message
+
+
+def test_on_a_real_table_nothing_is_ever_sent():
+    sent = []
+    engine = Engine(EngineSettings(player_seat=SEAT, log_readings=False), real_table=True)
+    s = Session(engine, send=sent.append)
+    deal_16_against_10(s)
+    s.choose("hit")
+    assert sent == [] and s.state.choice == "You chose: Hit"
+
+
+def test_the_advice_and_the_choice_go_in_the_session_log():
+    s, _ = new_session()
+    deal_16_against_10(s)
+    s.choose("stand")
+    events = [e["event"] for e in s.engine.log.events]
+    assert "app_advice" in events and "app_choice" in events
+    advice = next(e for e in s.engine.log.events if e["event"] == "app_advice" and e["action"] == "hit")
+    assert advice["source"] == "template"
+
+
+def test_the_overlay_shows_the_count_bet_move_and_cards_read():
+    s, _ = new_session()
+    lines = "\n".join(hud_lines(deal_16_against_10(s)))
+    assert "Running +0" in lines and "True 0" in lines
+    assert "You: 10 6 (16)" in lines and "Dealer: 10" in lines
+    assert "Hit." in lines
+
+
+def test_uncertain_cards_are_left_off_the_overlay_and_only_counted():
+    s, _ = new_session()
+    deal_16_against_10(s)
+    state = s.step(reading("player_turn", "BUST", "10"))     # 6 to 10 all bust 16: card unknown
+    lines = "\n".join(hud_lines(state))
+    assert "?" not in lines
+    assert "You: 10 6" in lines and "1 uncertain card (not counted)" in lines
+
+
+def test_each_step_is_timed_for_the_measurement_summary():
+    s, _ = new_session()
+    deal_16_against_10(s)
+    summary = s.stats.summary()
+    assert summary["frames"] == 3 and summary["median_ms"] >= 0
