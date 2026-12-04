@@ -22,9 +22,10 @@ def test_real_table_mode_never_sends_moves_and_never_asks_the_simulator():
 
 
 def test_simulator_mode_sends_the_engines_commands():
-    sent = []
-    session = build_session(parse_args([]), send=sent.append)
-    assert session.send is sent.append and not session.engine.real_table
+    def send(command):
+        pass
+    session = build_session(parse_args([]), send=send)
+    assert session.send is send and not session.engine.real_table
 
 
 def test_the_players_seat_comes_from_the_engine_config():

@@ -1,0 +1,84 @@
+"""The pieces the one command puts together: options, the session, and screen frame -> reading."""
+from __future__ import annotations
+
+import argparse
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Callable
+
+import numpy as np
+
+from bjds.engine import Engine, EngineSettings
+from bjds.recognise.bubbles import BubbleReader
+from bjds.recognise.capture import stage_to_frame
+from bjds.recognise.layout import Layout
+from bjds.recognise.table_reading import TableReader
+
+from .advice import Writer
+from .session import Session, VoiceTurn
+from .sim_hints import fetch_state, with_sim_hints
+
+ROOT = Path(__file__).resolve().parents[2]
+ENGINE_CONFIG = ROOT / "config" / "engine.example.json"
+SIM_URL = "http://127.0.0.1:8765"
+
+
+@dataclass
+class Options:
+    sim_url: str | None
+    real: bool
+    voice: bool
+    llm: str | None
+    fps: float
+    select: bool
+    start_sim: bool
+    sim_args: list[str]
+    piper_model: Path | None
+    whisper_model: str | None
+    log: Path
+
+
+def parse_args(argv=None) -> Options:
+    p = argparse.ArgumentParser(prog="python -m bjds.app",
+                                description="Blackjack decision support: the overlay, with every part running.")
+    p.add_argument("--real", action="store_true",
+                   help="real table: advice only, never sends a move or bet, never asks the simulator")
+    p.add_argument("--sim", default=SIM_URL, metavar="URL", help="simulator address (default %(default)s)")
+    p.add_argument("--no-start-sim", action="store_true", help="use a simulator that is already running")
+    p.add_argument("--voice", action="store_true", help="speak the advice and listen for the move")
+    p.add_argument("--llm", metavar="MODEL", help="local Ollama model for the advice sentence, e.g. qwen2.5:1.5b")
+    p.add_argument("--fps", type=float, default=5, help="table readings per second")
+    p.add_argument("--select", action="store_true", help="pick the table's video area again")
+    p.add_argument("--piper-model", type=Path, help="Piper voice (.onnx); without it macOS `say` is used")
+    p.add_argument("--whisper-model", help="override the Whisper model")
+    p.add_argument("--log", type=Path, default=None, help="session log file (default logs/app-<time>.jsonl)")
+    p.add_argument("sim_args", nargs="*", help="extra simulator options after --, e.g. -- --shoe sim/shoes/16v10_low.json")
+    a = p.parse_args(argv)
+    log = a.log or ROOT / "logs" / "app-session.jsonl"
+    return Options(sim_url=None if a.real else a.sim, real=a.real, voice=a.voice, llm=a.llm, fps=a.fps,
+                   select=a.select, start_sim=not (a.real or a.no_start_sim), sim_args=a.sim_args,
+                   piper_model=a.piper_model, whisper_model=a.whisper_model, log=log)
+
+
+def build_session(opts: Options, send: Callable[[dict], object] | None = None,
+                  writer: Writer | None = None, voice: VoiceTurn | None = None,
+                  log_path: Path | None = None) -> Session:
+    settings = EngineSettings.load(ENGINE_CONFIG)
+    engine = Engine(settings, log_path=log_path, real_table=opts.real)
+    return Session(engine, writer=writer, send=None if opts.real else send, voice=voice)
+
+
+class Pipeline:
+    """Screen picture -> Recognition's table reading (+ the simulator's stage, in the simulator only)."""
+
+    def __init__(self, sim_url: str | None, layout: Layout | None = None,
+                 fetch: Callable[[str], dict | None] = fetch_state):
+        self.sim_url = sim_url
+        self.reader = BubbleReader(layout or Layout.load())
+        self.table = TableReader()
+        self.fetch = fetch
+
+    def reading(self, stage: np.ndarray) -> tuple[dict, dict | None]:
+        reading = self.table.reading(self.reader.read(stage_to_frame(stage)))
+        state = self.fetch(self.sim_url) if self.sim_url else None
+        return with_sim_hints(reading, state), state
