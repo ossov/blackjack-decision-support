@@ -171,7 +171,7 @@ def hud_lines(state: OverlayState) -> list[str]:
     """The overlay's text, top to bottom."""
     lines = [f"Running {state.running_count:+d}   True {state.true_count}   Decks {state.decks_left:g}",
              f"Bankroll ${state.bankroll:,.0f}"]
-    for cards, total in state.player_hands or ((), None):
+    for cards, total in state.player_hands or (((), None),):
         lines.append(f"You: {_cards(cards)}" + (f" ({total})" if total and cards else ""))
     lines.append(f"Dealer: {_cards(state.dealer_cards)}")
     if state.uncertain:
