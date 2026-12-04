@@ -163,3 +163,18 @@ def test_a_command_the_simulator_refuses_is_written_to_the_session_log():
     s.choose("bet", amount=10)
     choice = next(e for e in s.engine.log.events if e["event"] == "app_choice")
     assert choice["sent"] is False and choice["send_error"] == "betting is closed"
+
+
+def test_no_move_is_advised_while_another_seat_is_playing():
+    """The player phase covers every seat; the player's hand is advised only when it is the active one."""
+    s, sent = new_session(autoplay=True)
+    s.step(reading("betting"))
+    s.step(reading("dealing", "10", "10", active=False))
+    others_turn = {"stage": "player_turn", "dealer": {"bubble": "10"}, "active_hand": "seat3",
+                   "hands": [{"hand_id": "seat3", "seat": 3, "bubble": "12"},
+                             {"hand_id": "seat4", "seat": SEAT, "bubble": "16"}]}
+    state = s.step(others_turn)
+    assert state.advice is None and state.buttons == () and sent[1:] == []
+    state = s.step(dict(others_turn, active_hand="seat4"))
+    assert state.advice.action == "hit"
+    assert sent[1:] == [{"type": "move", "seat": SEAT, "hand_id": "seat4", "move": "hit"}]
