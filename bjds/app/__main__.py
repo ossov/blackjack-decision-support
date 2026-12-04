@@ -1,0 +1,144 @@
+"""Start everything with one command.
+
+    python -m bjds.app                      # simulator: starts it, opens the page, shows the overlay
+    python -m bjds.app --voice              # ... and speaks the advice and listens for the move
+    python -m bjds.app --llm qwen2.5:1.5b   # ... and lets a local model word the advice
+    python -m bjds.app -- --shoe sim/shoes/16v10_low.json --no-others   # simulator options after --
+    python -m bjds.app --real               # real table: advice only, nothing is ever sent
+
+The first run asks you to drag a box around the table's video area (config/capture.json).
+macOS asks once for Screen Recording (and, with --voice, Microphone) permission for your terminal.
+Ctrl+C in the terminal stops it and prints how fast and accurate the session was.
+"""
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import threading
+import time
+from dataclasses import asdict
+from datetime import datetime, timezone
+from functools import partial
+
+from .run import ROOT, build_session, parse_args, Pipeline
+from .sim_hints import fetch_state
+
+
+def start_simulator(url: str, extra: list[str]) -> subprocess.Popen | None:
+    if fetch_state(url) is not None:
+        print(f"Using the simulator already running at {url}")
+        return None
+    port = url.rsplit(":", 1)[-1].strip("/")
+    proc = subprocess.Popen([sys.executable, "-m", "sim.server", "--port", port, *extra], cwd=ROOT)
+    for _ in range(60):
+        if fetch_state(url) is not None:
+            break
+        time.sleep(0.25)
+    else:
+        proc.terminate()
+        raise SystemExit("The simulator did not start.")
+    subprocess.run(["open", url], check=False)            # the default browser
+    print(f"Started the simulator at {url} (pid {proc.pid})")
+    return proc
+
+
+def make_voice(opts):
+    try:
+        from bjds.voice.__main__ import LocalAudio
+        from .voice_link import VoiceLink
+        audio = LocalAudio(opts.piper_model or ROOT / "models" / "missing.onnx", opts.whisper_model)
+    except Exception as error:
+        print(f"Voice is off ({type(error).__name__}: {error}). The buttons and keys still work.")
+        return None
+    log_file = opts.log.with_name(opts.log.stem + "-voice.jsonl")
+
+    def log(result):
+        event = {"timestamp": datetime.now(timezone.utc).isoformat(), **asdict(result)}
+        with log_file.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(event) + "\n")
+    print("Voice is on: say your move after the high beep.")
+    return VoiceLink(audio.speak, audio.listen, log)
+
+
+def make_writer(model: str | None):
+    if not model:
+        return None
+    from .advice import OllamaWriter
+    writer = OllamaWriter(model)
+    if writer.available():
+        print(f"Advice sentences by the local model {model} (checked against the Engine's move).")
+        return writer
+    print(f"The local model {model} is not available in Ollama: using the template sentences.")
+    return None
+
+
+def main(argv=None) -> None:
+    opts = parse_args(argv)
+    opts.log.parent.mkdir(parents=True, exist_ok=True)
+    sim = start_simulator(opts.sim_url, opts.sim_args) if opts.start_sim else None
+
+    from bjds.recognise.capture import ScreenGrabber, load_region
+    from bjds.recognise.layout import Layout
+    if opts.select or not load_region():
+        from bjds.recognise.live import select_region
+        region = select_region()
+    else:
+        region = load_region()
+
+    from AppKit import NSApplication, NSApplicationActivationPolicyAccessory
+    from PyObjCTools import AppHelper
+    from .overlay import Overlay
+    from .placement import overlay_frames
+
+    send = None
+    if opts.sim_url:
+        from sim.client import send_command
+        send = partial(send_command, url=opts.sim_url)
+    voice = make_voice(opts) if opts.voice else None
+    session = build_session(opts, send=send, writer=make_writer(opts.llm), voice=voice, log_path=opts.log)
+    if voice:
+        voice.attach(session)
+    compare_count = sim is not None             # a simulator we started is at the start of its shoe
+
+    app = NSApplication.sharedApplication()
+    app.setActivationPolicy_(NSApplicationActivationPolicyAccessory)    # no Dock icon, no focus stealing
+    layout = Layout.load()
+
+    def chosen(button):                          # main thread: hand the work to a worker thread
+        def work():
+            session.choose(button.action, source="button", amount=button.amount)
+            overlay.show_soon(session.state)
+        threading.Thread(target=work, daemon=True).start()
+
+    overlay = Overlay(overlay_frames(region, layout), on_choice=chosen)
+    stop = threading.Event()
+
+    def loop():
+        grabber = ScreenGrabber(region)
+        pipe = Pipeline(opts.sim_url, layout)
+        period = 1 / opts.fps
+        while not stop.is_set():
+            start = time.time()
+            reading, state = pipe.reading(grabber.grab())
+            overlay.show_soon(session.step(reading))
+            if compare_count and state and state.get("truth"):
+                session.stats.check_count(session.engine.counter.running, state["truth"]["running_count"])
+            time.sleep(max(0.0, period - (time.time() - start)))
+
+    threading.Thread(target=loop, daemon=True).start()
+    mode = "REAL TABLE (advice only)" if opts.real else f"simulator {opts.sim_url}"
+    print(f"Overlay running on the {mode}. Session log: {opts.log}. Ctrl+C to stop.")
+    try:
+        AppHelper.runConsoleEventLoop(installInterrupt=True)
+    finally:
+        stop.set()
+        summary = session.stats.summary()
+        session.engine.log.write("app_summary", **summary)
+        print("Session summary:", json.dumps(summary))
+        if sim is not None:
+            sim.terminate()
+
+
+if __name__ == "__main__":
+    main()

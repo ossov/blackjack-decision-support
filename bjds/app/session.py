@@ -77,8 +77,10 @@ def _key(rec: dict | None) -> tuple | None:
 
 class Session:
     def __init__(self, engine: Engine, writer: Writer | None = None,
-                 send: Callable[[dict], object] | None = None, voice: VoiceTurn | None = None):
+                 send: Callable[[dict], object] | None = None, voice: VoiceTurn | None = None,
+                 autoplay: bool = False):
         self.engine = engine
+        self.autoplay = autoplay and not engine.real_table     # simulator testing only
         self.writer = writer
         self.send = None if engine.real_table else send
         self.voice = voice
@@ -118,9 +120,13 @@ class Session:
                                    for h in ov["player_hands"]),
                 uncertain=ov["uncertain_cards"])
             token = self._token
-            start_voice = new and rec is not None and rec["kind"] in ("move", "insurance") and self.voice
+            start_voice = (new and rec is not None and rec["kind"] in ("move", "insurance")
+                           and self.voice and not self.autoplay)
             if start_voice:
                 self.state = replace(self.state, listening=True)
+        if new and rec is not None and self.autoplay:
+            self.choose("bet" if rec["kind"] == "bet" else rec["action"], source="autoplay",
+                        amount=rec.get("amount") if rec["kind"] == "bet" else None)
         if start_voice:
             phase = "turn" if rec["kind"] == "move" else "insurance"
             self.voice(self.state.advice, phase, frozenset(rec["legal_moves"]), token)
