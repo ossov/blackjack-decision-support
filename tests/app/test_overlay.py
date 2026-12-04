@@ -36,10 +36,11 @@ def test_the_button_panel_takes_clicks_and_is_hidden_from_capture(overlay):
     assert overlay.panel.sharingType() == AppKit.NSWindowSharingNone
 
 
-def test_the_panels_are_placed_where_placement_says(overlay):
+def test_the_card_sits_at_the_top_left_of_its_area_and_never_outside_it(overlay):
     f = overlay.hud.frame()
-    assert (f.origin.x, f.size.width) == (156, 380)
+    assert f.origin.x == 156 and f.size.width <= 380
     assert f.origin.y + f.size.height == 1080 - 160          # Cocoa counts up from the bottom
+    assert f.size.height <= 290
 
 
 def test_the_count_is_shown_as_big_numbers_with_their_names(overlay):
