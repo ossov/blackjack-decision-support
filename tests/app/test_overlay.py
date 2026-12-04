@@ -10,6 +10,7 @@ AppKit = pytest.importorskip("AppKit")
 from bjds.app.controls import buttons_for                                   # noqa: E402
 from bjds.app.overlay import Overlay                                         # noqa: E402
 from bjds.app.placement import OverlayFrames, Rect                           # noqa: E402
+from bjds.app.advice import Advice                                           # noqa: E402
 from bjds.app.session import OverlayState                                    # noqa: E402
 
 MOVE = json.loads((Path(__file__).resolve().parents[2] / "contracts" / "recommendation.move.example.json").read_text())
@@ -41,11 +42,27 @@ def test_the_panels_are_placed_where_placement_says(overlay):
     assert f.origin.y + f.size.height == 1080 - 160          # Cocoa counts up from the bottom
 
 
-def test_the_overlay_shows_the_text_and_one_button_per_allowed_choice(overlay):
-    state = OverlayState(running_count=3, true_count="+1", buttons=tuple(buttons_for(MOVE)))
-    overlay.show(state)
-    assert "Running +3" in overlay.hud_text()
-    assert [b.title() for b in overlay.button_views] == ["Hit (H)", "▶ Stand (S)", "Double (D)"]
+def test_the_count_is_shown_as_big_numbers_with_their_names(overlay):
+    overlay.show(OverlayState(running_count=3, true_count="+1", decks_left=6.5))
+    assert overlay.stat("Running") == "+3" and overlay.stat("True") == "+1" and overlay.stat("Decks") == "6.5"
+
+
+def test_the_move_is_shown_big_in_the_simulators_colour_for_it(overlay):
+    overlay.show(OverlayState(advice=Advice("stand", "Stand. 16 against 10, count is +1.", "template")))
+    assert overlay.move_text() == "STAND" and overlay.move_colour() == "stand"
+    assert "16 against 10" in overlay.hud_text()
+
+
+def test_there_is_one_button_per_allowed_choice_with_its_key_and_the_advised_one_stands_out(overlay):
+    overlay.show(OverlayState(buttons=tuple(buttons_for(MOVE))))
+    assert [b.title() for b in overlay.button_views] == ["Hit   H", "Stand   S", "Double   D"]
+    assert overlay.recommended_action() == "stand"
+
+
+def test_the_overlay_follows_the_table_when_the_window_moves(overlay):
+    overlay.move_to(OverlayFrames(Rect(10, 70, 380, 290), Rect(1300, 70, 380, 290)))
+    f = overlay.hud.frame()
+    assert f.origin.x == 10 and f.origin.y + f.size.height == 1080 - 70
 
 
 def test_a_button_click_or_its_key_reports_the_choice(overlay):
