@@ -92,8 +92,9 @@ class Session:
         self._lock = threading.RLock()
 
     # ---------------------------------------------------------------- readings
-    def step(self, reading: dict) -> OverlayState:
-        start = time.perf_counter()
+    def step(self, reading: dict, since: float | None = None) -> OverlayState:
+        """since: time.perf_counter() when the screen was captured, so the timing covers the whole frame."""
+        start = time.perf_counter() if since is None else since
         with self._lock:
             out = self.engine.process(reading)
             rec = out.recommendation
@@ -146,17 +147,21 @@ class Session:
                 result = self.engine.submit_insurance(action == "yes")
             else:
                 result = self.engine.submit_move(action, source=source)
-            self.engine.log.write("app_choice", action=action, amount=amount, source=source,
-                                  accepted=result.accepted, reason=result.reason)
             if not result.accepted:
+                self.engine.log.write("app_choice", action=action, amount=amount, source=source,
+                                      accepted=False, reason=result.reason, sent=False)
                 self.state = replace(self.state, message=f"Not allowed: {result.reason}", listening=False)
                 return self.state
-            message = None
+            message, sent, error_text = None, False, None
             if self.send is not None and result.command is not None:
                 try:
                     self.send(result.command)
+                    sent = True
                 except Exception as error:        # the simulator refused it, or is not running
-                    message = f"Simulator refused it: {error}"
+                    error_text = str(error)
+                    message = f"Simulator refused it: {error_text}"
+            self.engine.log.write("app_choice", action=action, amount=amount, source=source,
+                                  accepted=True, reason=result.reason, sent=sent, send_error=error_text)
             self.state = replace(self.state, choice=result.shown, message=message, listening=False)
             return self.state
 

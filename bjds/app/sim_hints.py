@@ -23,9 +23,12 @@ def _stage(state: dict) -> str:
 def with_sim_hints(reading: dict, state: dict | None) -> dict:
     if state is None:
         return reading
-    return {**reading, "stage": _stage(state),
-            "cut_card_out": bool(state.get("shoe", {}).get("cut_card_out")),
-            "discard_tray_height": state.get("discard", {}).get("count", 0) / CARDS_PER_DECK}
+    hinted = {**reading, "stage": _stage(state),
+              "cut_card_out": bool(state.get("shoe", {}).get("cut_card_out")),
+              "discard_tray_height": state.get("discard", {}).get("count", 0) / CARDS_PER_DECK}
+    if hinted["stage"] == "betting":     # no cards are dealt while bets are open: these are leftovers
+        hinted.update(hands=[], dealer=None, active_hand=None)
+    return hinted
 
 
 def fetch_state(url: str, timeout: float = 0.3) -> dict | None:

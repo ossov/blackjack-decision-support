@@ -99,7 +99,9 @@ def main(argv=None) -> None:
     session = build_session(opts, send=send, writer=make_writer(opts.llm), voice=voice, log_path=opts.log)
     if voice:
         voice.attach(session)
-    compare_count = sim is not None             # a simulator we started is at the start of its shoe
+    first = fetch_state(opts.sim_url) if opts.sim_url else None
+    # the count can be checked against the simulator's only if the App saw the shoe from its first card
+    compare_count = bool(first and first["truth"]["cards_seen"] == 0)
 
     app = NSApplication.sharedApplication()
     app.setActivationPolicy_(NSApplicationActivationPolicyAccessory)    # no Dock icon, no focus stealing
@@ -120,8 +122,9 @@ def main(argv=None) -> None:
         period = 1 / opts.fps
         while not stop.is_set():
             start = time.time()
+            captured = time.perf_counter()
             reading, state = pipe.reading(grabber.grab())
-            overlay.show_soon(session.step(reading))
+            overlay.show_soon(session.step(reading, since=captured))
             if compare_count and state and state.get("truth"):
                 session.stats.check_count(session.engine.counter.running, state["truth"]["running_count"])
             time.sleep(max(0.0, period - (time.time() - start)))
