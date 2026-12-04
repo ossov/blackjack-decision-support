@@ -37,3 +37,12 @@ def fetch_state(url: str, timeout: float = 0.3) -> dict | None:
             return json.loads(r.read())
     except Exception:
         return None
+
+
+def fetch_view(url: str, timeout: float = 0.3) -> dict | None:
+    """Where the simulator page's table is on screen (GET /api/view), or None."""
+    try:
+        with urllib.request.urlopen(url.rstrip("/") + "/api/view", timeout=timeout) as r:
+            return json.loads(r.read()).get("view")
+    except Exception:
+        return None

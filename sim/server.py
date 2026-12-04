@@ -13,6 +13,8 @@ API (JSON):
                   insurance {take: true|false}
     POST /api/pause   {"paused": true|false}   (omit "paused" to toggle)
     POST /api/restart {"seed": n}               new game: new shoe (random seed if omitted), new history file
+    POST /api/view    {"left", "top", "width", "height", "visible", "zoom"}   the page: where its table is on screen
+    GET  /api/view                      that position, for the App's screen capture (simulator only)
 """
 from __future__ import annotations
 
@@ -48,6 +50,7 @@ class Sim:
         self.history_dir = args.history.parent if args.history else ROOT / "sim" / "history"
         self.lock = threading.Lock()
         self.paused = False
+        self.view: dict | None = None      # where the page's table is on screen (the App captures it)
         self._new_table(args.history)
         self.dataset_dir = ROOT / "datasets" / "sim" if args.dataset else None
         self.dataset_count = 0
@@ -163,6 +166,8 @@ def make_handler(sim: Sim):
             path = self.path.split("?")[0]
             if path == "/api/state":
                 return self._json(200, sim.state())
+            if path == "/api/view":
+                return self._json(200, {"view": sim.view})
             if path == "/layout.json":
                 return self._send(200, LAYOUT.read_bytes(), "application/json")
             file = (WEB / ("index.html" if path == "/" else path.lstrip("/"))).resolve()
@@ -182,6 +187,9 @@ def make_handler(sim: Sim):
                     return self._json(200, sim.pause(body))
                 if self.path == "/api/restart":
                     return self._json(200, sim.restart(body))
+                if self.path == "/api/view":
+                    sim.view = body
+                    return self._json(200, {"ok": True})
                 if self.path == "/api/dataset":
                     return self._json(200, sim.save_sample(body))
                 self._json(404, {"error": "not found"})

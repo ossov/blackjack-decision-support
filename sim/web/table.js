@@ -982,7 +982,27 @@ function showTruth(s) {
   set("st-cut", `${s.shoe.cut_card_out ? "out" : "at " + s.shoe.cut_index} (dealt ${s.shoe.dealt})`);
 }
 
+// Where the table (the video area) is on screen, in screen points, so the App can capture exactly
+// that area wherever this window is. Chrome's toolbars are all above the page, so the page's top
+// is the window's top plus the toolbar height. Sent when it changes, and every 2 s.
+let lastView = "", lastViewTime = 0;
+function reportView() {
+  const r = stage.getBoundingClientRect();
+  const zoom = Math.round(window.outerWidth / window.innerWidth * 100) / 100;
+  const view = {
+    left: window.screenX + (window.outerWidth - window.innerWidth) / 2 + r.left,
+    top: window.screenY + (window.outerHeight - window.innerHeight) + r.top,
+    width: r.width, height: r.height,
+    visible: document.visibilityState === "visible", zoom,
+  };
+  const text = JSON.stringify(view);
+  if (text === lastView && performance.now() - lastViewTime < 2000) return;
+  lastView = text; lastViewTime = performance.now();
+  fetch("/api/view", { method: "POST", body: text }).catch(() => {});
+}
+
 async function poll() {
+  reportView();
   try {
     S = params.get("demo") ? demoState(Number(params.get("demo")) || 4) : await (await fetch("/api/state")).json();
     document.getElementById("pause").textContent = S.paused ? "Resume" : "Pause";

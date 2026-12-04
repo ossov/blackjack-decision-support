@@ -76,6 +76,14 @@ def build_session(opts: Options, send: Callable[[dict], object] | None = None,
                    autoplay=opts.autoplay)
 
 
+def capture_area(view: dict | None, saved: dict | None) -> dict | None:
+    """Simulator only: capture exactly where the page says its table is. The saved area is used when
+    the page has not said, is hidden, or is zoomed (its position would then be in the wrong units)."""
+    if not view or not view.get("visible") or abs(float(view.get("zoom", 1)) - 1) > 0.02:
+        return saved
+    return {k: int(round(view[k])) for k in ("left", "top", "width", "height")}
+
+
 class Pipeline:
     """Screen picture -> Recognition's table reading (+ the simulator's stage, in the simulator only)."""
 
