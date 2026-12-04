@@ -98,6 +98,9 @@ class Session:
         with self._lock:
             out = self.engine.process(reading)
             rec = out.recommendation
+            active = reading.get("active_hand") if isinstance(reading, dict) else reading.active_hand
+            if rec is not None and rec["kind"] == "move" and active and rec["hand_id"] != active:
+                rec = None          # another seat is playing: the player's turn has not come yet
             new = _key(rec) != self._rec_key
             fresh = {}
             if new:
