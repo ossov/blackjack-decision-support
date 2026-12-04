@@ -146,3 +146,20 @@ def test_autoplay_in_the_simulator_takes_the_recommended_choice():
     deal_16_against_10(s)
     assert sent == [{"type": "bet", "seat": SEAT, "amount": 10.0},
                     {"type": "move", "seat": SEAT, "hand_id": "seat4", "move": "hit"}]
+
+
+def test_a_frame_is_timed_from_its_screen_capture_not_just_the_engine_step():
+    import time
+    s, _ = new_session()
+    s.step(reading("betting"), since=time.perf_counter() - 0.05)
+    assert s.stats.summary()["median_ms"] >= 50
+
+
+def test_a_command_the_simulator_refuses_is_written_to_the_session_log():
+    def refuse(command):
+        raise ValueError("betting is closed")
+    s, _ = new_session(send=refuse)
+    s.step(reading("betting"))
+    s.choose("bet", amount=10)
+    choice = next(e for e in s.engine.log.events if e["event"] == "app_choice")
+    assert choice["sent"] is False and choice["send_error"] == "betting is closed"

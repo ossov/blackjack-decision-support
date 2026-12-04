@@ -42,3 +42,9 @@ def test_bubbles_and_cards_are_never_taken_from_the_simulator():
 
 def test_without_a_simulator_state_the_reading_is_unchanged():
     assert with_sim_hints(READING, None) == READING
+
+
+def test_bubbles_left_from_the_last_round_are_ignored_while_betting():
+    """No cards are dealt while bets are open, so any bubble still on screen is a leftover."""
+    hinted = with_sim_hints(READING, state("betting"))
+    assert hinted["hands"] == [] and hinted["dealer"] is None and hinted["active_hand"] is None
