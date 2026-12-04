@@ -119,7 +119,7 @@ def test_the_advice_and_the_choice_go_in_the_session_log():
 def test_the_overlay_shows_the_count_bet_move_and_cards_read():
     s, _ = new_session()
     lines = "\n".join(hud_lines(deal_16_against_10(s)))
-    assert "Running +0" in lines and "True 0" in lines
+    assert "Running -1" in lines and "True -1" in lines      # 10, 10 and 6 seen: -1 -1 +1
     assert "You: 10 6 (16)" in lines and "Dealer: 10" in lines
     assert "Hit." in lines
 

@@ -1,0 +1,185 @@
+"""The App's session: table readings in, overlay state out.
+
+Each step passes Recognition's table reading to the Engine. When the Engine's recommendation
+changes, the App writes the advice sentence (advice.py), updates the overlay and, for a move or
+insurance, starts a Voice turn. The player's choice (from Voice or a backup button) goes to the
+Engine, which checks it; in the simulator the Engine's command is then sent to the simulator.
+On a real table nothing is ever sent: the player acts and the Engine checks the next cards.
+"""
+from __future__ import annotations
+
+import statistics
+import threading
+import time
+from dataclasses import dataclass, field, replace
+from typing import Callable
+
+from bjds.engine import Engine
+from bjds.engine.strategy import format_count
+
+from .advice import Advice, Writer, explain
+from .controls import Button, buttons_for
+
+VoiceTurn = Callable[[Advice, str, frozenset, int], None]     # advice, phase, legal moves, token
+
+
+@dataclass(frozen=True)
+class OverlayState:
+    stage: str | None = None
+    running_count: int = 0
+    true_count: str = "0"
+    decks_left: float = 8.0
+    bankroll: float = 0.0
+    dealer_cards: tuple[str, ...] = ()
+    player_hands: tuple[tuple[tuple[str, ...], str | None], ...] = ()   # (cards, total) per hand
+    uncertain: int = 0
+    advice: Advice | None = None
+    buttons: tuple[Button, ...] = ()
+    choice: str | None = None
+    message: str | None = None
+    listening: bool = False
+
+
+class Stats:
+    """How long each table reading takes to become overlay state, for the measurement summary."""
+
+    def __init__(self):
+        self.times_ms: list[float] = []
+        self.count_checks = 0
+        self.count_matches = 0
+
+    def add(self, ms: float) -> None:
+        self.times_ms.append(ms)
+
+    def check_count(self, engine_running: int, true_running: int) -> None:
+        self.count_checks += 1
+        self.count_matches += engine_running == true_running
+
+    def summary(self) -> dict:
+        t = sorted(self.times_ms)
+        out = {"frames": len(t), "median_ms": round(statistics.median(t), 2) if t else 0.0,
+               "p95_ms": round(t[int(0.95 * (len(t) - 1))], 2) if t else 0.0}
+        if self.count_checks:
+            out["count_matched_pct"] = round(100 * self.count_matches / self.count_checks, 1)
+        return out
+
+
+def _key(rec: dict | None) -> tuple | None:
+    if rec is None:
+        return None
+    if rec["kind"] == "move":
+        return ("move", rec["hand_id"], tuple(rec["hand"]["cards"]), rec["upcard"], rec["action"],
+                tuple(rec["legal_moves"]))
+    if rec["kind"] == "insurance":
+        return ("insurance", rec["action"])
+    return ("bet", rec["amount"])
+
+
+class Session:
+    def __init__(self, engine: Engine, writer: Writer | None = None,
+                 send: Callable[[dict], object] | None = None, voice: VoiceTurn | None = None):
+        self.engine = engine
+        self.writer = writer
+        self.send = None if engine.real_table else send
+        self.voice = voice
+        self.stats = Stats()
+        self.state = OverlayState(bankroll=engine.bankroll)
+        self._rec: dict | None = None
+        self._rec_key: tuple | None = None
+        self._token = 0
+        self._lock = threading.RLock()
+
+    # ---------------------------------------------------------------- readings
+    def step(self, reading: dict) -> OverlayState:
+        start = time.perf_counter()
+        with self._lock:
+            out = self.engine.process(reading)
+            rec = out.recommendation
+            new = _key(rec) != self._rec_key
+            fresh = {}
+            if new:
+                self._rec, self._rec_key = rec, _key(rec)
+                self._token += 1
+                fresh = {"advice": None, "buttons": (), "message": None, "listening": False}
+                if rec is not None:
+                    advice = explain(rec, self.writer)
+                    self.engine.log.write("app_advice", round=out.round, token=self._token,
+                                          **advice.to_dict())
+                    fresh.update(advice=advice, buttons=tuple(buttons_for(rec)))
+                if out.stage == "betting" and rec is not None:
+                    fresh["choice"] = None
+            ov = self.engine.overlay()
+            self.state = replace(
+                self.state, **fresh, stage=out.stage, running_count=out.running_count,
+                true_count=format_count(out.true_count), decks_left=out.decks_left,
+                bankroll=self.engine.bankroll,
+                dealer_cards=tuple(c for c in ov["dealer"]["cards"] if c != "?"),
+                player_hands=tuple((tuple(c for c in h["cards"] if c != "?"), h["total"])
+                                   for h in ov["player_hands"]),
+                uncertain=ov["uncertain_cards"])
+            token = self._token
+            start_voice = new and rec is not None and rec["kind"] in ("move", "insurance") and self.voice
+            if start_voice:
+                self.state = replace(self.state, listening=True)
+        if start_voice:
+            phase = "turn" if rec["kind"] == "move" else "insurance"
+            self.voice(self.state.advice, phase, frozenset(rec["legal_moves"]), token)
+        self.stats.add((time.perf_counter() - start) * 1000)
+        return self.state
+
+    # ----------------------------------------------------------------- choices
+    def choose(self, action: str, source: str = "button", amount: float | None = None,
+               token: int | None = None) -> OverlayState:
+        with self._lock:
+            if token is not None and token != self._token:
+                self.engine.log.write("app_stale_choice", action=action, source=source, token=token)
+                return self.state
+            if action == "bet":
+                result = self.engine.submit_bet(float(amount))
+            elif action in ("yes", "no"):
+                result = self.engine.submit_insurance(action == "yes")
+            else:
+                result = self.engine.submit_move(action, source=source)
+            self.engine.log.write("app_choice", action=action, amount=amount, source=source,
+                                  accepted=result.accepted, reason=result.reason)
+            if not result.accepted:
+                self.state = replace(self.state, message=f"Not allowed: {result.reason}", listening=False)
+                return self.state
+            message = None
+            if self.send is not None and result.command is not None:
+                try:
+                    self.send(result.command)
+                except Exception as error:        # the simulator refused it, or is not running
+                    message = f"Simulator refused it: {error}"
+            self.state = replace(self.state, choice=result.shown, message=message, listening=False)
+            return self.state
+
+    def voice_failed(self, token: int, transcripts: tuple[str, ...] = (), error: str | None = None) -> None:
+        with self._lock:
+            self.engine.log.write("app_voice_fallback", token=token, transcripts=list(transcripts), error=error)
+            if token == self._token:
+                self.state = replace(self.state, listening=False,
+                                     message="Didn't catch that. Use the buttons or keys.")
+
+
+def _cards(cards: tuple[str, ...]) -> str:
+    """The Engine names a ten-value card "T"; the player sees "10"."""
+    return " ".join("10" if c == "T" else c for c in cards) if cards else "-"
+
+
+def hud_lines(state: OverlayState) -> list[str]:
+    """The overlay's text, top to bottom."""
+    lines = [f"Running {state.running_count:+d}   True {state.true_count}   Decks {state.decks_left:g}",
+             f"Bankroll ${state.bankroll:,.0f}"]
+    for cards, total in state.player_hands or ((), None):
+        lines.append(f"You: {_cards(cards)}" + (f" ({total})" if total and cards else ""))
+    lines.append(f"Dealer: {_cards(state.dealer_cards)}")
+    if state.uncertain:
+        lines.append(f"{state.uncertain} uncertain card{'s' if state.uncertain > 1 else ''} (not counted)")
+    if state.advice:
+        lines.append(state.advice.text)
+    if state.choice:
+        lines.append(state.choice)
+    if state.message:
+        lines.append(state.message)
+    return lines
