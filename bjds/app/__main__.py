@@ -80,11 +80,25 @@ def main(argv=None) -> None:
 
     from bjds.recognise.capture import ScreenGrabber, load_region
     from bjds.recognise.layout import Layout
-    if opts.select or not load_region():
-        from bjds.recognise.live import select_region
-        region = select_region()
-    else:
-        region = load_region()
+    from .run import capture_area
+    from .sim_hints import fetch_view
+
+    saved = None if opts.select else load_region()
+    region = None
+    if opts.sim_url:                          # the page says where its table is: wait for it to load
+        for _ in range(40):
+            region = capture_area(fetch_view(opts.sim_url), None)
+            if region:
+                break
+            time.sleep(0.25)
+        if region:
+            print(f"Reading the simulator's table where the page is: {region}")
+    if region is None:
+        if saved is None:
+            from bjds.recognise.live import select_region
+            saved = select_region()
+        region = saved
+        print(f"Reading the saved table area: {region}")
 
     from AppKit import NSApplication, NSApplicationActivationPolicyAccessory
     from PyObjCTools import AppHelper
@@ -117,11 +131,21 @@ def main(argv=None) -> None:
     stop = threading.Event()
 
     def loop():
-        grabber = ScreenGrabber(region)
+        area = region
+        grabber = ScreenGrabber(area)
         pipe = Pipeline(opts.sim_url, layout)
         period = 1 / opts.fps
+        last_check = 0.0
         while not stop.is_set():
             start = time.time()
+            if opts.sim_url and start - last_check > 1.0:     # follow the table if the window moves
+                last_check = start
+                moved = capture_area(fetch_view(opts.sim_url), area)
+                if moved != area:
+                    area = moved
+                    grabber = ScreenGrabber(area)
+                    overlay.move_soon(overlay_frames(area, layout))
+                    session.engine.log.write("app_capture_area", **area)
             captured = time.perf_counter()
             reading, state = pipe.reading(grabber.grab())
             overlay.show_soon(session.step(reading, since=captured))
