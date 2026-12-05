@@ -2,7 +2,8 @@
 
 Two borderless windows that float above the browser, in the top corners of the table:
 - the information card: the count as big numbers, the move in its own colour (the simulator's
-  button colours), the reason, the cards read and "You chose: ...". Clicks pass through it.
+  button colours), the reason, your cards and the dealer's as small cards (rank only: Recognition
+  reads totals, so the suit is never known) and "You chose: ...". Clicks pass through it.
 - the button panel, the only part that takes clicks: one coloured button per allowed choice,
   the advised one outlined. Once it has been clicked, the keys work too (H S D P, Y N, 1-5).
   Under them, always there: the Vision (V) and History (L) toggles and Restart (R), which
@@ -47,6 +48,9 @@ TOGGLE_H = 30
 GAP = 8
 VISION_W, VISION_H = 640, 360        # the vision window's picture, in points
 HISTORY_W, HISTORY_H = 360, 220
+ROW_H, ROW_GAP = 32, 5             # one row of small cards
+TILE_W, TILE_H, TILE_GAP = 28, 32, 4
+NAME_W, TOTAL_W = 58, 78
 TOGGLES = (("vision", "Vision", "V"), ("history", "History", "L"))
 BOLD, HEAVY, REGULAR = 0.4, 0.56, 0.0
 
@@ -174,6 +178,11 @@ class Overlay:
         self.move_label = _label(26, HEAVY, centre=True)
         self.pill.addSubview_(self.move_label)
         self.card.addSubview_(self.pill)
+        self.card_box = NSView.alloc().initWithFrame_(NSMakeRect(0, 0, 10, 10))
+        self.card.addSubview_(self.card_box)
+        self.card_tiles: list = []
+        self._card_rows: list = []
+        self._placed = None
         self.reason = _label(14, REGULAR, alpha=0.85)
         self.cards = _label(14, BOLD, alpha=0.95)
         self.status = _label(14, BOLD, colour=(1.0, 0.85, 0.35))
@@ -277,6 +286,10 @@ class Overlay:
         size = self.picture.image().size()
         return int(size.width), int(size.height)
 
+    def card_rows(self) -> list:
+        """(name, ranks, total) per row, as shown: your hand(s) then the dealer."""
+        return [(name, list(ranks), total) for name, ranks, total in self._card_rows]
+
     def history_text(self) -> str:
         return str(self.history_view.string())
 
@@ -294,7 +307,8 @@ class Overlay:
 
     def hud_text(self) -> str:
         parts = [f"{n} {self.stat(n)}" for n in self.STATS]
-        parts += [self.move_text(), str(self.reason.stringValue()), str(self.cards.stringValue()),
+        rows = [f"{n} {', '.join(r)}" + (f" = {t}" if t else "") for n, r, t in self._card_rows]
+        parts += [self.move_text(), str(self.reason.stringValue()), *rows, str(self.cards.stringValue()),
                   str(self.status.stringValue())]
         return "\n".join(p for p in parts if p)
 
@@ -317,10 +331,13 @@ class Overlay:
             self.move_label.setStringValue_(head.rstrip(".").upper())
             self.reason.setStringValue_(rest.rstrip(".").capitalize() if rest else "")
         self.pill.layer().setBackgroundColor_(_cg(COLOURS[self._move]))
-        hands = [f"You  {' '.join('10' if c == 'T' else c for c in cards)}" + (f"  = {total}" if total else "")
-                 for cards, total in state.player_hands if cards]
-        dealer = " ".join("10" if c == "T" else c for c in state.dealer_cards)
-        lines = hands + ([f"Dealer  {dealer}"] if dealer else [])
+        rank = lambda c: "10" if c == "T" else c          # noqa: E731
+        hands = [(cards, total) for cards, total in state.player_hands if cards]
+        self._card_rows = [("You" if len(hands) == 1 else f"Hand {i + 1}", [rank(c) for c in cards], total)
+                           for i, (cards, total) in enumerate(hands)]
+        if state.dealer_cards:
+            self._card_rows.append(("Dealer", [rank(c) for c in state.dealer_cards], None))
+        lines = []
         if state.uncertain:
             lines.append(f"{state.uncertain} card{'s' if state.uncertain > 1 else ''} unreadable (not counted)")
         self.cards.setStringValue_("\n".join(lines))
@@ -366,7 +383,13 @@ class Overlay:
         rows.append(("stats", 52))
         if self.move_text():
             rows.append(("pill", 46))
-        for f in (self.reason, self.cards, self.status):
+        h = _height(self.reason, inner)
+        if h:
+            rows.append((self.reason, h))
+        if self._card_rows:
+            n = len(self._card_rows)
+            rows.append(("cards", n * ROW_H + (n - 1) * ROW_GAP))
+        for f in (self.cards, self.status):
             h = _height(f, inner)
             if h:
                 rows.append((f, h))
@@ -385,11 +408,49 @@ class Overlay:
             elif row == "pill":
                 self.pill.setFrame_(NSMakeRect(PAD, y, inner, h))
                 self.move_label.setFrame_(NSMakeRect(0, 6, inner, h - 12))
+            elif row == "cards":
+                self.card_box.setFrame_(NSMakeRect(PAD, y, inner, h))
+                self._place_cards(inner, h)
             else:
                 row.setFrame_(NSMakeRect(PAD, y, inner, h))
             y -= GAP
         for f in (self.reason, self.cards, self.status):
             f.setHidden_(not f.stringValue())
+        self.card_box.setHidden_(not self._card_rows)
+
+    def _place_cards(self, width: float, height: float) -> None:
+        """One row per hand: its name, a small card per rank, and the total."""
+        key = (tuple((n, tuple(r), t) for n, r, t in self._card_rows), width)
+        if key == self._placed:
+            return
+        self._placed = key
+        for v in list(self.card_box.subviews()):
+            v.removeFromSuperview()
+        self.card_tiles = []
+        room = width - NAME_W - TOTAL_W
+        for i, (name, ranks, total) in enumerate(self._card_rows):
+            y = height - (i + 1) * ROW_H - i * ROW_GAP
+            label = _label(13, BOLD, alpha=0.6)
+            label.setStringValue_(name)
+            label.setFrame_(NSMakeRect(0, y + (ROW_H - 18) / 2, NAME_W, 18))
+            self.card_box.addSubview_(label)
+            step = min(TILE_W + TILE_GAP, room / max(1, len(ranks)))
+            w = max(12.0, min(TILE_W, step - 2))
+            for j, r in enumerate(ranks):
+                tile = _layer_view((0.97, 0.97, 0.95), 1.0, 4)
+                tile.setFrame_(NSMakeRect(NAME_W + j * step, y + (ROW_H - TILE_H) / 2, w, TILE_H))
+                text = _label(16 if w >= 22 else 12, HEAVY, colour=(0.1, 0.1, 0.12), mono=True, centre=True)
+                text.setStringValue_(r)
+                text.setFrame_(NSMakeRect(-8, (TILE_H - 20) / 2, w + 16, 20))      # wider than the tile: "10" never clipped
+                tile.addSubview_(text)
+                self.card_box.addSubview_(tile)
+                self.card_tiles.append(tile)
+            if total:
+                value = _label(17, HEAVY, mono=True)
+                value.setStringValue_(f"= {total}")
+                value.setAlignment_(2)                   # right
+                value.setFrame_(NSMakeRect(width - TOTAL_W, y + (ROW_H - 23) / 2, TOTAL_W, 23))
+                self.card_box.addSubview_(value)
 
     def _rebuild_buttons(self, buttons: list[Button]) -> None:
         for v in self.button_views:
