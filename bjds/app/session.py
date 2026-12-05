@@ -92,6 +92,7 @@ class Session:
         self._lock = threading.RLock()
         self._sim_state: dict | None = None      # simulator only: is it ready for the player's choice?
         self._pending: tuple | None = None        # (action, source, amount, token) waiting for it
+        self._voiced = False                      # Voice is asking about the current advice
 
     # ---------------------------------------------------------------- readings
     def step(self, reading: dict, since: float | None = None, sim_state: dict | None = None) -> OverlayState:
@@ -103,8 +104,8 @@ class Session:
             out = self.engine.process(reading)
             rec = out.recommendation
             active = reading.get("active_hand") if isinstance(reading, dict) else reading.active_hand
-            if rec is not None and rec["kind"] == "move" and active and rec["hand_id"] != active:
-                rec = None          # another seat is playing: the player's turn has not come yet
+            if rec is not None and rec["kind"] == "move" and rec["hand_id"] != active:
+                rec = None          # the player's bubble is not green: another seat, the dealer or nobody is playing
             new = _key(rec) != self._rec_key
             fresh = {}
             if new:
@@ -140,6 +141,10 @@ class Session:
         if new and rec is not None and self.autoplay:
             self.choose("bet" if rec["kind"] == "bet" else rec["action"], source="autoplay",
                         amount=rec.get("amount") if rec["kind"] == "bet" else None)
+        if new and not start_voice and self._voiced and hasattr(self.voice, "stop"):
+            self.voice.stop()       # the question being asked is out of date: stop asking it
+        if new:
+            self._voiced = bool(start_voice)
         if start_voice:
             phase = "turn" if rec["kind"] == "move" else "insurance"
             self.voice(self.state.advice, phase, frozenset(rec["legal_moves"]), token)
