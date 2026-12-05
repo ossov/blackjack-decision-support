@@ -39,13 +39,26 @@ def test_when_voice_cannot_tell_the_move_the_session_shows_the_buttons():
     assert s.chosen == [] and s.failed == [(3, ("uh what", "banana"))]
 
 
-def test_a_new_turn_is_skipped_while_one_is_still_running():
+def test_a_newer_decision_replaces_a_voice_question_still_in_progress():
+    """Insurance asked, not answered, then the player's own move: the old question stops and its
+    answer is dropped, and the move is read out and listened for."""
+    import threading
     s = FakeSession()
-    started = []
-    v = VoiceLink(speak=lambda t: None, listen=lambda: started.append(1) or "stand", log=lambda r: None)
+    spoken, listening, release = [], threading.Event(), threading.Event()
+    heard = ["stand", "stand"]
+
+    def listen():
+        if len(heard) == 2:                      # the insurance question: still listening
+            listening.set()
+            release.wait(5)
+        return heard.pop(0)
+
+    v = VoiceLink(speak=spoken.append, listen=listen, log=lambda r: None)
     v.attach(s)
-    v._busy.acquire()                     # a turn is in progress
-    v(ADVICE, "turn", frozenset({"hit", "stand"}), 1)
-    v._busy.release()
+    v(Advice("no", "No insurance.", "template"), "insurance", frozenset({"yes", "no"}), 1)
+    assert listening.wait(5)
+    v(Advice("stand", "Stand. 19 against A.", "template"), "turn", frozenset({"hit", "stand"}), 2)
+    release.set()
     v.wait()
-    assert started == [] and s.chosen == []
+    assert spoken == ["No insurance.", "Stand. 19 against A."]          # no "Allowed commands" retry
+    assert s.chosen == [("stand", "voice", 2)] and s.failed == []
