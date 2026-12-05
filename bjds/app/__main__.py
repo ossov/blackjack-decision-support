@@ -24,6 +24,7 @@ from functools import partial
 
 from .run import build_session, parse_args, Pipeline, single_instance, wait_for_simulator
 from .sim_hints import fetch_state
+from .vision import annotate
 
 
 def warm_up(audio) -> None:
@@ -150,8 +151,11 @@ def main(argv=None) -> None:
                     overlay.move_soon(overlay_frames(area, layout))
                     session.engine.log.write("app_capture_area", **area)
             captured = time.perf_counter()
-            reading, state = pipe.reading(grabber.grab())
+            stage = grabber.grab()
+            reading, state = pipe.reading(stage)
             overlay.show_soon(session.step(reading, since=captured, sim_state=state))
+            if overlay.vision_on:                          # the live computer-vision view
+                overlay.show_vision_soon(annotate(stage, pipe.bubbles))
             if compare_count and state and state.get("truth"):
                 session.stats.check_count(session.engine.counter.running, state["truth"]["running_count"])
             time.sleep(max(0.0, period - (time.time() - start)))

@@ -109,9 +109,11 @@ class Pipeline:
         self.reader = BubbleReader(layout or Layout.load())
         self.table = TableReader()
         self.fetch = fetch
+        self.bubbles: list = []          # the last bubbles read, for the live vision view
 
     def reading(self, stage: np.ndarray) -> tuple[dict, dict | None]:
-        reading = self.table.reading(self.reader.read(stage_to_frame(stage)))
+        self.bubbles = self.reader.read(stage_to_frame(stage))
+        reading = self.table.reading(self.bubbles)
         state = self.fetch(self.sim_url) if self.sim_url else None
         return with_sim_hints(reading, state), state
 

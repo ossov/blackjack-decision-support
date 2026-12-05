@@ -38,6 +38,18 @@ class OverlayState:
     choice: str | None = None
     message: str | None = None
     listening: bool = False
+    history: tuple[str, ...] = ()        # the player's choices and what Voice heard, oldest first
+
+
+HISTORY_SIZE = 50
+
+
+def choice_label(action: str, amount: float | None = None) -> str:
+    if action == "bet":
+        return f"Bet ${float(amount or 0):g}"
+    if action in ("yes", "no"):
+        return f"Insurance: {action}"
+    return action.capitalize()
 
 
 class Stats:
@@ -185,10 +197,12 @@ class Session:
                 result = self.engine.submit_insurance(action == "yes")
             else:
                 result = self.engine.submit_move(action, source=source)
+            entry = f"{choice_label(action, amount)}  ({source})" + self._against_advice(action, amount)
             if not result.accepted:
                 self.engine.log.write("app_choice", action=action, amount=amount, source=source,
                                       accepted=False, reason=result.reason, sent=False)
                 self.state = replace(self.state, message=f"Not allowed: {result.reason}", listening=False)
+                self._record(f"{entry}  not allowed: {result.reason}")
                 return self.state
             message, sent, error_text = None, False, None
             if self.send is not None and result.command is not None:
@@ -202,7 +216,22 @@ class Session:
                                   accepted=True, reason=result.reason, sent=sent, send_error=error_text)
             shown = result.shown + (" (voice)" if source == "voice" and result.shown else "")
             self.state = replace(self.state, choice=shown, message=message, listening=False)
+            self._record(entry + (f"  simulator refused: {error_text}" if error_text else ""))
             return self.state
+
+    def _against_advice(self, action: str, amount: float | None) -> str:
+        rec = self._rec
+        if rec is None:
+            return ""
+        if rec["kind"] == "bet":
+            advised = choice_label("bet", rec["amount"])
+        else:
+            advised = choice_label(rec["action"])
+        return "" if advised == choice_label(action, amount) else f"  advised {advised}"
+
+    def _record(self, text: str) -> None:
+        line = f"{time.strftime('%H:%M:%S')}  {text}"
+        self.state = replace(self.state, history=(self.state.history + (line,))[-HISTORY_SIZE:])
 
     def voice_failed(self, token: int, transcripts: tuple[str, ...] = (), error: str | None = None) -> None:
         with self._lock:
@@ -212,6 +241,7 @@ class Session:
                 self.state = replace(self.state, listening=False,
                                      message=(f"Heard {heard}: not a move. " if heard else "Didn't catch that. ")
                                      + "Use the buttons or keys.")
+                self._record(f"Voice heard {heard}: not a move" if heard else "Voice heard nothing")
 
 
 def _cards(cards: tuple[str, ...]) -> str:
