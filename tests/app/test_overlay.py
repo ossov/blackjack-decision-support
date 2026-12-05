@@ -72,3 +72,31 @@ def test_a_button_click_or_its_key_reports_the_choice(overlay):
     overlay.key("s")
     overlay.key("p")                                      # not allowed now: nothing happens
     assert [b.action for b in overlay.chosen] == ["hit", "stand"]
+
+
+# ------------------------------------------------------- vision view and history box
+def test_the_vision_and_history_toggles_are_there_even_with_no_choice_to_make(overlay):
+    overlay.show(OverlayState())
+    assert [t.title() for t in overlay.toggle_views] == ["Vision   V", "History   L"]
+    assert overlay.panel.isVisible()
+
+
+def test_v_shows_and_hides_the_live_vision_window_which_is_kept_out_of_the_capture(overlay):
+    import numpy as np
+    assert not overlay.vision_on
+    overlay.key("v")
+    assert overlay.vision_on and overlay.vision.isVisible()
+    assert overlay.vision.sharingType() == AppKit.NSWindowSharingNone
+    overlay.show_vision(np.zeros((360, 640, 3), np.uint8))
+    assert overlay.vision_picture_size() == (640, 360)
+    overlay.key("v")
+    assert not overlay.vision_on and not overlay.vision.isVisible()
+
+
+def test_the_history_box_shows_the_records_newest_first_and_l_hides_it(overlay):
+    overlay.show(OverlayState(history=("17:58:01  Bet $10  (button)", "17:58:09  Hit  (voice)")))
+    assert overlay.history_text().splitlines()[0].endswith("Hit  (voice)")
+    assert overlay.history_on and overlay.history.isVisible()
+    assert overlay.history.sharingType() == AppKit.NSWindowSharingNone
+    overlay.key("l")
+    assert not overlay.history_on and not overlay.history.isVisible()

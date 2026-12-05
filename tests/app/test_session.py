@@ -251,3 +251,54 @@ def test_voice_stops_when_the_players_turn_ends():
     assert voice.turns == ["hit"] and voice.stops == 0
     s.step(reading("player_turn", "16", "10", active=False))     # the green bubble moved on
     assert voice.stops == 1
+
+
+# ---------------------------------------------------------------- history box
+def test_a_move_said_by_voice_is_added_to_the_history():
+    tokens = []
+    s, _ = new_session(voice=lambda advice, phase, legal, token: tokens.append(token))
+    deal_16_against_10(s)
+    s.choose("hit", source="voice", token=tokens[0])
+    assert "Hit" in s.state.history[-1] and "(voice)" in s.state.history[-1]
+
+
+def test_a_bet_and_a_button_choice_are_in_the_history_with_how_they_were_made():
+    s, _ = new_session()
+    s.step(reading("betting"))
+    s.choose("bet", amount=25)
+    s.step(reading("dealing", "10", "10", active=False))
+    s.step(reading("player_turn", "16", "10"))
+    s.choose("hit")
+    assert "Bet $25" in s.state.history[0] and "(button)" in s.state.history[0]
+    assert "Hit" in s.state.history[1] and "(button)" in s.state.history[1]
+
+
+def test_a_choice_against_the_advice_is_marked_in_the_history():
+    s, _ = new_session()
+    deal_16_against_10(s)
+    s.choose("stand")
+    assert "Stand" in s.state.history[-1] and "advised Hit" in s.state.history[-1]
+
+
+def test_a_refused_choice_is_in_the_history_with_the_reason():
+    s, _ = new_session()
+    deal_16_against_10(s)
+    s.choose("split")
+    assert "Split" in s.state.history[-1] and "non-pair" in s.state.history[-1]
+
+
+def test_what_voice_heard_but_could_not_use_is_in_the_history():
+    tokens = []
+    s, _ = new_session(voice=lambda advice, phase, legal, token: tokens.append(token))
+    deal_16_against_10(s)
+    s.voice_failed(tokens[0], ("uh what", "banana"))
+    assert "banana" in s.state.history[-1] and "not a move" in s.state.history[-1]
+
+
+def test_the_history_keeps_the_last_50_records():
+    s, _ = new_session()
+    for _ in range(30):
+        s.step(reading("betting"))
+        s.choose("bet", amount=10)
+        s.choose("bet", amount=10)
+    assert len(s.state.history) == 50

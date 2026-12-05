@@ -107,3 +107,19 @@ def test_only_one_copy_of_the_app_runs_at_a_time(tmp_path):
     assert single_instance(tmp_path / "app.lock") is None
     first.close()
     assert single_instance(tmp_path / "app.lock") is not None
+
+
+def test_the_pipeline_keeps_the_bubbles_it_read_for_the_vision_view():
+    import numpy as np
+    from bjds.app.run import Pipeline
+    from bjds.recognise.bubbles import Bubble
+    bubble = Bubble(seat=4, hand=0, kind="active", box=(800, 500, 100, 40), text="16")
+
+    class Reader:
+        def read(self, frame):
+            return [bubble]
+
+    pipe = Pipeline(None)
+    pipe.reader = Reader()
+    pipe.reading(np.zeros((1080, 1920, 3), np.uint8))
+    assert pipe.bubbles == [bubble]
