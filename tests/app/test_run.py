@@ -97,3 +97,13 @@ def test_the_saved_area_is_used_when_the_page_is_hidden_zoomed_or_silent():
     assert capture_area(None, SAVED) == SAVED
     assert capture_area(dict(view, visible=False), SAVED) == SAVED
     assert capture_area(dict(view, zoom=1.25), SAVED) == SAVED
+
+
+def test_only_one_copy_of_the_app_runs_at_a_time(tmp_path):
+    """Two copies would draw two overlays and act twice on the same table."""
+    from bjds.app.run import single_instance
+    first = single_instance(tmp_path / "app.lock")
+    assert first is not None
+    assert single_instance(tmp_path / "app.lock") is None
+    first.close()
+    assert single_instance(tmp_path / "app.lock") is not None

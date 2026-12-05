@@ -43,3 +43,24 @@ def test_the_table_page_sends_its_screen_position(tmp_path):
     from test_sim_page import get
     _, _, body = get(Sim(parse_args(["--seed", "1", "--history", str(tmp_path / "h.jsonl")])), "/table.js")
     assert '"/api/view"' in body and "screenX" in body and "getBoundingClientRect" in body
+
+
+def test_starting_the_simulator_opens_its_table_page_when_no_page_is_connected(tmp_path):
+    from sim.server import open_page_unless_connected
+    sim = Sim(parse_args(["--seed", "1", "--history", str(tmp_path / "h.jsonl")]))
+    opened = []
+    open_page_unless_connected(sim, "http://127.0.0.1:8765", opened.append, wait=0)
+    assert opened == ["http://127.0.0.1:8765"]
+
+
+def test_a_table_page_already_open_is_reused_instead_of_opening_another(tmp_path):
+    from sim.server import open_page_unless_connected
+    sim = Sim(parse_args(["--seed", "1", "--history", str(tmp_path / "h.jsonl")]))
+    sim.view = {"left": 0, "top": 0, "width": 800, "height": 500, "visible": True, "zoom": 1}
+    opened = []
+    open_page_unless_connected(sim, "http://127.0.0.1:8765", opened.append, wait=0)
+    assert opened == []
+
+
+def test_the_page_can_be_left_closed():
+    assert parse_args(["--no-browser"]).no_browser and not parse_args([]).no_browser
