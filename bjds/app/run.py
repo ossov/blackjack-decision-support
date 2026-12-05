@@ -85,11 +85,11 @@ def parse_args(argv=None) -> Options:
 
 def build_session(opts: Options, send: Callable[[dict], object] | None = None,
                   writer: Writer | None = None, voice: VoiceTurn | None = None,
-                  log_path: Path | None = None) -> Session:
+                  log_path: Path | None = None, restart_table: Callable[[], object] | None = None) -> Session:
     settings = EngineSettings.load(ENGINE_CONFIG)
     engine = Engine(settings, log_path=log_path, real_table=opts.real)
     return Session(engine, writer=writer, send=None if opts.real else send, voice=voice,
-                   autoplay=opts.autoplay)
+                   autoplay=opts.autoplay, restart_table=None if opts.real else restart_table)
 
 
 def capture_area(view: dict | None, saved: dict | None) -> dict | None:

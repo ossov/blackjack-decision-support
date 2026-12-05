@@ -90,11 +90,12 @@ def _key(rec: dict | None) -> tuple | None:
 class Session:
     def __init__(self, engine: Engine, writer: Writer | None = None,
                  send: Callable[[dict], object] | None = None, voice: VoiceTurn | None = None,
-                 autoplay: bool = False):
+                 autoplay: bool = False, restart_table: Callable[[], object] | None = None):
         self.engine = engine
         self.autoplay = autoplay and not engine.real_table     # simulator testing only
         self.writer = writer
         self.send = None if engine.real_table else send
+        self.restart_table = None if engine.real_table else restart_table    # simulator: a new shoe
         self.voice = voice
         self.stats = Stats()
         self.state = OverlayState(bankroll=engine.bankroll)
@@ -218,6 +219,29 @@ class Session:
             self.state = replace(self.state, choice=shown, message=message, listening=False)
             self._record(entry + (f"  simulator refused: {error_text}" if error_text else ""))
             return self.state
+
+    def restart(self) -> OverlayState:
+        """Start the count again from a full shoe. In the simulator the table deals a new shoe too
+        (otherwise the count would be wrong); on a real table only the count is reset."""
+        with self._lock:
+            self.engine.counter.reset()
+            self.engine.shuffle_pending = False
+            self.engine.log.write("app_restart", new_shoe=self.restart_table is not None)
+            self._rec, self._rec_key, self._pending = None, None, None
+            self._token += 1
+            voiced, self._voiced = self._voiced, False
+            self.state = replace(self.state, advice=None, buttons=(), choice=None, listening=False,
+                                 message="Restarted: count and decks reset", running_count=0,
+                                 true_count=format_count(0), decks_left=self.engine.counter.decks_left())
+            self._record("Restart: count and decks reset" + (", new shoe" if self.restart_table else ""))
+        if voiced and hasattr(self.voice, "stop"):
+            self.voice.stop()
+        if self.restart_table is not None:
+            try:
+                self.restart_table()
+            except Exception as error:            # the simulator is not running
+                self.state = replace(self.state, message=f"Count reset; the simulator did not restart: {error}")
+        return self.state
 
     def _against_advice(self, action: str, amount: float | None) -> str:
         rec = self._rec

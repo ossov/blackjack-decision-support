@@ -59,6 +59,14 @@ def make_voice(opts):
     return VoiceLink(audio.speak, audio.listen, log)
 
 
+def restart_simulator(url: str) -> None:
+    """A new game in the simulator: a new shoe (and the starting balance)."""
+    import urllib.request
+    req = urllib.request.Request(f"{url}/api/restart", data=b"{}", method="POST",
+                                 headers={"Content-Type": "application/json"})
+    urllib.request.urlopen(req, timeout=5).read()
+
+
 def make_writer(model: str | None):
     if not model:
         return None
@@ -109,12 +117,14 @@ def main(argv=None) -> None:
     from .overlay import Overlay
     from .placement import overlay_frames
 
-    send = None
+    send = restart_table = None
     if opts.sim_url:
         from sim.client import send_command
         send = partial(send_command, url=opts.sim_url)
+        restart_table = partial(restart_simulator, opts.sim_url)
     voice = make_voice(opts) if opts.voice else None
-    session = build_session(opts, send=send, writer=make_writer(opts.llm), voice=voice, log_path=opts.log)
+    session = build_session(opts, send=send, writer=make_writer(opts.llm), voice=voice, log_path=opts.log,
+                            restart_table=restart_table)
     if voice:
         voice.attach(session)
     first = fetch_state(opts.sim_url) if opts.sim_url else None
@@ -131,7 +141,12 @@ def main(argv=None) -> None:
             overlay.show_soon(session.state)
         threading.Thread(target=work, daemon=True).start()
 
-    overlay = Overlay(overlay_frames(region, layout), on_choice=chosen)
+    def restart():                               # main thread: hand the work to a worker thread
+        def work():
+            overlay.show_soon(session.restart())
+        threading.Thread(target=work, daemon=True).start()
+
+    overlay = Overlay(overlay_frames(region, layout), on_choice=chosen, on_restart=restart)
     stop = threading.Event()
 
     def loop():

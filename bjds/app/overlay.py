@@ -5,7 +5,8 @@ Two borderless windows that float above the browser, in the top corners of the t
   button colours), the reason, the cards read and "You chose: ...". Clicks pass through it.
 - the button panel, the only part that takes clicks: one coloured button per allowed choice,
   the advised one outlined. Once it has been clicked, the keys work too (H S D P, Y N, 1-5).
-  Under them, always there: the Vision (V) and History (L) toggles.
+  Under them, always there: the Vision (V) and History (L) toggles and Restart (R), which
+  resets the count and decks (in the simulator, a new shoe) after a second press.
 - the vision window (off at first): the live computer-vision view, the captured table with a
   box round each bubble Recognition read. A small window you can drag anywhere.
 - the history box (on at first): your choices and what Voice heard, newest first.
@@ -146,7 +147,7 @@ class Overlay:
     STATS = ("Running", "True", "Decks")
 
     def __init__(self, frames: OverlayFrames, on_choice: Callable[[Button], None],
-                 screen_height: float | None = None):
+                 screen_height: float | None = None, on_restart: Callable[[], None] | None = None):
         NSApplication.sharedApplication()
         self.frames = frames
         self.on_choice = on_choice
@@ -192,6 +193,10 @@ class Overlay:
         self.panel.setContentView_(self.panel_view)
         self.toggle_target = _Target.alloc().initWithHandler_(lambda i: self.toggle(TOGGLES[i][0]))
         self.toggle_views: list = []
+        self.on_restart = on_restart
+        self.restart_target = _Target.alloc().initWithHandler_(lambda _: self.restart_pressed())
+        self.restart_view = None
+        self._restart_armed = False
 
         # ---- the vision window and the history box, at the bottom corners of the screen
         screen = NSScreen.screens()[0].frame().size
@@ -231,9 +236,34 @@ class Overlay:
         for name, _, key in TOGGLES:
             if letter == key.lower():
                 return self.toggle(name)
+        if letter == "r":
+            return self.restart_pressed()
         button = button_for_key(chars[:1], self.buttons) if chars else None
         if button is not None:
             self.on_choice(button)
+
+    def restart_pressed(self) -> None:
+        """The first press asks for a second one within 3 seconds; the second restarts."""
+        if not self._restart_armed:
+            self._restart_armed = True
+            self._set_restart_title()
+            AppHelper.callLater(3.0, self._disarm_restart)
+            return
+        self._disarm_restart()
+        if self.on_restart is not None:
+            self.on_restart()
+
+    def _disarm_restart(self) -> None:
+        self._restart_armed = False
+        self._set_restart_title()
+
+    def _set_restart_title(self) -> None:
+        title = "Press R again to restart" if self._restart_armed else "Restart   R"
+        self.restart_view.setAttributedTitle_(NSAttributedString.alloc().initWithString_attributes_(
+            title, {NSFontAttributeName: NSFont.systemFontOfSize_weight_(13, BOLD),
+                    NSForegroundColorAttributeName: _ns((1, 1, 1), 1.0 if self._restart_armed else 0.75)}))
+        self.restart_view.layer().setBackgroundColor_(
+            _cg((0.78, 0.16, 0.16) if self._restart_armed else (0.18, 0.19, 0.22)))
 
     def toggle(self, name: str) -> None:
         on = not getattr(self, f"{name}_on")
@@ -371,7 +401,9 @@ class Overlay:
         self._recommended = next((b.action for b in buttons if b.recommended), None)
         r = self.frames.buttons
         w = min(PANEL_W, r.width)
-        height = PAD + len(buttons) * (BUTTON_H + GAP) + TOGGLE_H + PAD
+        if self.restart_view is not None:
+            self.restart_view.removeFromSuperview()
+        height = PAD + len(buttons) * (BUTTON_H + GAP) + 2 * TOGGLE_H + GAP + PAD
         self.panel.setFrame_display_(_cocoa_rect(Rect(r.left + r.width - w, r.top, w, height),
                                                  self.screen_height), True)
         self.panel_view.setFrame_(NSMakeRect(0, 0, w, height))
@@ -400,7 +432,7 @@ class Overlay:
             view = NSButton.buttonWithTitle_target_action_(f"{label}   {key}", self.toggle_target, "pressed:")
             view.setTag_(i)
             view.setBordered_(False)
-            view.setFrame_(NSMakeRect(PAD + i * (half + GAP), PAD, half, TOGGLE_H))
+            view.setFrame_(NSMakeRect(PAD + i * (half + GAP), PAD + TOGGLE_H + GAP, half, TOGGLE_H))
             view.setWantsLayer_(True)
             view.layer().setBackgroundColor_(_cg((0.35, 0.37, 0.42) if on else (0.18, 0.19, 0.22)))
             view.layer().setCornerRadius_(8)
@@ -409,6 +441,13 @@ class Overlay:
                                      NSForegroundColorAttributeName: _ns((1, 1, 1), 1.0 if on else 0.6)}))
             self.panel_view.addSubview_(view)
             self.toggle_views.append(view)
+        self.restart_view = NSButton.buttonWithTitle_target_action_("Restart   R", self.restart_target, "pressed:")
+        self.restart_view.setBordered_(False)
+        self.restart_view.setFrame_(NSMakeRect(PAD, PAD, w - 2 * PAD, TOGGLE_H))
+        self.restart_view.setWantsLayer_(True)
+        self.restart_view.layer().setCornerRadius_(8)
+        self._set_restart_title()
+        self.panel_view.addSubview_(self.restart_view)
         self.panel.orderFrontRegardless()
 
     def close(self) -> None:
