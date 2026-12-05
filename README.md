@@ -81,7 +81,7 @@ the overlay and Voice):
 
 ```bash
 pip install -e ".[recognise,app,voice]"                 # and: brew install ffmpeg portaudio
-python -m sim.server --decision-seconds 20                # terminal 1; open http://127.0.0.1:8765
+python -m sim.server --decision-seconds 20                # terminal 1; opens the table page
 python -m bjds.app                                        # terminal 2: everything else
 python -m bjds.app --no-voice                             # buttons and keys only
 python -m bjds.app --llm qwen2.5:1.5b                     # a local Ollama model words the advice

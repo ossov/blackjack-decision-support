@@ -114,3 +114,18 @@ class Pipeline:
         reading = self.table.reading(self.reader.read(stage_to_frame(stage)))
         state = self.fetch(self.sim_url) if self.sim_url else None
         return with_sim_hints(reading, state), state
+
+
+def single_instance(lock_path):
+    """Hold a lock for as long as the App runs. Returns the open lock file, or None if another copy
+    of the App already holds it (two copies would draw two overlays and act twice)."""
+    import fcntl
+    from pathlib import Path
+    Path(lock_path).parent.mkdir(parents=True, exist_ok=True)
+    handle = open(lock_path, "w")
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        handle.close()
+        return None
+    return handle

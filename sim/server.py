@@ -4,7 +4,8 @@
     python -m sim.server --script         # default test script: same bet every round, auto-play
     python -m sim.server --dataset        # also save labelled card pictures for the card detector
 
-Then open http://127.0.0.1:8765 in a browser.
+It opens the table page at http://127.0.0.1:8765 in your browser (unless a page is already open,
+or with --no-browser).
 
 API (JSON):
     GET  /api/state                     the table as the page draws it
@@ -201,6 +202,16 @@ def make_handler(sim: Sim):
     return Handler
 
 
+def open_page_unless_connected(sim: Sim, url: str, opener, wait: float = 2.5) -> None:
+    """Open the table page, unless a page that was already open reconnects within `wait` seconds
+    (an open page reports its position every 2 seconds)."""
+    deadline = time.time() + wait
+    while sim.view is None and time.time() < deadline:
+        time.sleep(0.1)
+    if sim.view is None:
+        opener(url)
+
+
 def parse_args(argv=None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description="Blackjack table simulator")
     p.add_argument("--seed", type=int, default=None, help="shoe seed to replay a game (default: random)")
@@ -214,6 +225,7 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("--speed", type=float, default=1.0, help="game speed multiplier")
     p.add_argument("--decision-seconds", type=float, default=None,
                    help="time to make a move or answer insurance (default 10 and 8); more time helps with Voice")
+    p.add_argument("--no-browser", action="store_true", help="don't open the table page in the browser")
     p.add_argument("--dataset", action="store_true", help="save labelled card pictures")
     p.add_argument("--history", type=Path, default=None, help="simulator history file (.jsonl)")
     p.add_argument("--shoe", type=Path, default=None,
@@ -232,7 +244,11 @@ def main(argv=None):
         raise SystemExit(f"Port {args.port} is already in use (is the simulator already running?). "
                          f"Stop the other copy, or pick another port with --port {args.port + 1}.")
     threading.Thread(target=sim.run, daemon=True).start()
-    print(f"Simulator running at http://127.0.0.1:{args.port}  (seed {args.seed}, history: {sim.history_path})")
+    url = f"http://127.0.0.1:{args.port}"
+    print(f"Simulator running at {url}  (seed {args.seed}, history: {sim.history_path})")
+    if not args.no_browser:
+        import webbrowser
+        threading.Thread(target=open_page_unless_connected, args=(sim, url, webbrowser.open), daemon=True).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:

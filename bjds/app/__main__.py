@@ -1,7 +1,7 @@
 """Start the whole system with one command: Recognition, the Engine, the overlay and Voice.
 The simulator is started on its own, first, in another terminal.
 
-    python -m sim.server --decision-seconds 20     # terminal 1: the simulator (open http://127.0.0.1:8765)
+    python -m sim.server --decision-seconds 20     # terminal 1: the simulator (opens its table page)
     python -m bjds.app                             # terminal 2: everything else
     python -m bjds.app --no-voice                  # buttons and keys only
     python -m bjds.app --llm qwen2.5:1.5b          # a local model words the advice
@@ -22,7 +22,7 @@ from dataclasses import asdict
 from datetime import datetime, timezone
 from functools import partial
 
-from .run import build_session, parse_args, Pipeline, wait_for_simulator
+from .run import build_session, parse_args, Pipeline, single_instance, wait_for_simulator
 from .sim_hints import fetch_state
 
 
@@ -73,6 +73,10 @@ def make_writer(model: str | None):
 def main(argv=None) -> None:
     opts = parse_args(argv)
     opts.log.parent.mkdir(parents=True, exist_ok=True)
+    lock = single_instance(opts.log.parent / "app.lock")
+    if lock is None:
+        raise SystemExit("The App is already running (its overlay is open). Stop that copy with Ctrl+C "
+                         "in its terminal, or use it instead of starting another.")
     if opts.sim_url:
         wait_for_simulator(opts.sim_url)
         print(f"Simulator found at {opts.sim_url}.")
