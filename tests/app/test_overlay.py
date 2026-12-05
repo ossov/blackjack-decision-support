@@ -116,3 +116,21 @@ def test_the_restart_button_asks_for_a_second_press_before_it_restarts():
         assert restarts == [1, 1]
     finally:
         ov.close()
+
+
+# ------------------------------------------------------------------ the cards
+def test_your_cards_and_the_dealers_are_shown_as_small_cards_with_your_total(overlay):
+    overlay.show(OverlayState(player_hands=((("T", "6"), "16"),), dealer_cards=("T",)))
+    assert overlay.card_rows() == [("You", ["10", "6"], "16"), ("Dealer", ["10"], None)]
+    assert len(overlay.card_tiles) == 3
+
+
+def test_after_a_split_each_hand_has_its_own_row(overlay):
+    overlay.show(OverlayState(player_hands=((("8", "3"), "11"), (("8", "A"), "9/19")), dealer_cards=("6",)))
+    assert [label for label, _, _ in overlay.card_rows()] == ["Hand 1", "Hand 2", "Dealer"]
+
+
+def test_many_cards_still_fit_inside_the_card(overlay):
+    overlay.show(OverlayState(player_hands=((("2", "2", "3", "2", "A", "3", "2", "4"), "19"),)))
+    right = max(t.frame().origin.x + t.frame().size.width for t in overlay.card_tiles)
+    assert right <= overlay.card.frame().size.width
