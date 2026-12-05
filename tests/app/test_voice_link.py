@@ -62,3 +62,24 @@ def test_a_newer_decision_replaces_a_voice_question_still_in_progress():
     v.wait()
     assert spoken == ["No insurance.", "Stand. 19 against A."]          # no "Allowed commands" retry
     assert s.chosen == [("stand", "voice", 2)] and s.failed == []
+
+
+def test_stopping_drops_the_question_in_progress():
+    import threading
+    s = FakeSession()
+    spoken, listening, release = [], threading.Event(), threading.Event()
+
+    def listen():
+        listening.set()
+        release.wait(5)
+        return ""
+
+    v = VoiceLink(speak=spoken.append, listen=listen, log=lambda r: None)
+    v.attach(s)
+    v(ADVICE, "turn", frozenset({"hit", "stand"}), 1)
+    assert listening.wait(5)
+    v.stop()
+    release.set()
+    v.wait()
+    assert spoken == ["Hit. 16 against 10."]          # no "Allowed commands" prompt afterwards
+    assert s.chosen == [] and s.failed == []

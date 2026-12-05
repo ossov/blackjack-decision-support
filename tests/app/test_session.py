@@ -218,3 +218,36 @@ def test_a_move_heard_by_voice_is_shown_as_heard_by_voice():
     deal_16_against_10(s)
     s.choose("hit", source="voice", token=tokens[0])
     assert s.state.choice == "You chose: Hit (voice)"
+
+
+def test_no_move_is_advised_or_spoken_until_the_players_bubble_is_green():
+    """The player phase has started but no green (active) bubble is read yet: another seat may be
+    playing, so nothing is said."""
+    turns = []
+    s, _ = new_session(voice=lambda advice, phase, legal, token: turns.append(advice.action))
+    s.step(reading("betting"))
+    s.step(reading("dealing", "10", "10", active=False))
+    state = s.step(reading("player_turn", "16", "10", active=False))
+    assert state.advice is None and turns == []
+    s.step(reading("player_turn", "16", "10", active=True))
+    assert turns == ["hit"]
+
+
+class StoppableVoice:
+    def __init__(self):
+        self.turns, self.stops = [], 0
+
+    def __call__(self, advice, phase, legal, token):
+        self.turns.append(advice.action)
+
+    def stop(self):
+        self.stops += 1
+
+
+def test_voice_stops_when_the_players_turn_ends():
+    voice = StoppableVoice()
+    s, _ = new_session(voice=voice)
+    deal_16_against_10(s)
+    assert voice.turns == ["hit"] and voice.stops == 0
+    s.step(reading("player_turn", "16", "10", active=False))     # the green bubble moved on
+    assert voice.stops == 1
