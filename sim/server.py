@@ -62,6 +62,8 @@ class Sim:
     def _new_table(self, history: Path | None = None) -> None:
         a = self.args
         rules = Rules(penetration=a.penetration)
+        if getattr(a, "decision_seconds", None):    # more time to speak and listen (Voice)
+            rules.decision_seconds = rules.insurance_seconds = a.decision_seconds
         if getattr(a, "shoe", None):   # a scripted shoe file: its own seed, its listed cards first (restart replays it)
             shoe = Shoe.from_file(a.shoe, decks=rules.decks, penetration=rules.penetration)
             a.seed = shoe.seed
@@ -210,6 +212,8 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("--no-others", action="store_true", help="no other players at the table")
     p.add_argument("--penetration", type=float, default=0.5, help="cut card position (0-1)")
     p.add_argument("--speed", type=float, default=1.0, help="game speed multiplier")
+    p.add_argument("--decision-seconds", type=float, default=None,
+                   help="time to make a move or answer insurance (default 10 and 8); more time helps with Voice")
     p.add_argument("--dataset", action="store_true", help="save labelled card pictures")
     p.add_argument("--history", type=Path, default=None, help="simulator history file (.jsonl)")
     p.add_argument("--shoe", type=Path, default=None,

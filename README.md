@@ -76,16 +76,21 @@ python -m bjds.recognise.glyphs train datasets/sim --half   # rebuild the charac
 
 ## App (Component 4): the overlay, and everything with one command
 
+Start the simulator on its own, then the whole system with one command (Recognition, the Engine,
+the overlay and Voice):
+
 ```bash
-pip install -e ".[recognise,app]"
-python -m bjds.app                       # starts the simulator, opens it, shows the overlay
-python -m bjds.app --voice               # also speaks the advice and listens for your move
-python -m bjds.app --llm qwen2.5:1.5b    # a local Ollama model words the advice (checked against the move)
-python -m bjds.app --autoplay            # simulator only: takes the recommended choice each time (testing)
-python -m bjds.app -- --shoe sim/shoes/16v10_low.json --no-others   # simulator options after --
-python -m bjds.app --real                # real table: advice only, nothing is ever sent
+pip install -e ".[recognise,app,voice]"                 # and: brew install ffmpeg portaudio
+python -m sim.server --decision-seconds 20                # terminal 1; open http://127.0.0.1:8765
+python -m bjds.app                                        # terminal 2: everything else
+python -m bjds.app --no-voice                             # buttons and keys only
+python -m bjds.app --llm qwen2.5:1.5b                     # a local Ollama model words the advice
+python -m bjds.app --autoplay --no-voice                  # simulator only: takes the advice itself (testing)
+python -m bjds.app --real                                 # real table: advice only, nothing is ever sent
 ```
 
+- The App waits for the simulator if it is not running yet. In the simulator it reads the table wherever the page is (the page reports its position); on a real table it uses the saved area in `config/capture.json`.
+- Voice loads Silero VAD and Whisper `base.en` at start-up (the model downloads once, about 145 MB). On your turn it speaks the advice, beeps, listens for hit, stand, double or split (yes or no for insurance), and the overlay shows what it heard. Piper speaks when its voice is in `models/piper/`; otherwise macOS `say` does. Speaking and listening take a few seconds, so `--decision-seconds 20` gives the simulator's timer more time.
 - Each frame: screen capture -> Recognition (bubbles) -> Engine (cards, count, move) -> advice -> overlay (and Voice). The player's choice goes to the Engine, which checks it; in the simulator the Engine's command is then sent to the simulator. With `--real` nothing is sent and the simulator is never asked.
 - The overlay is two floating panels in the top corners of the table, behind the dealer, clear of every bubble, seat, card, the timer and the stage text (`bjds/app/placement.py`). The left panel (count, bankroll, cards read, advice, "You chose: Hit") lets clicks pass through. The right panel holds the backup buttons, showing only what is allowed now; click it once and the keys work too (H S D P, Y N, 1-5 for bets). Both panels are hidden from screen capture, so Recognition never reads them (measured: 0% of the overlay in an `mss` capture).
 - The advice sentence starts with the Engine's move. A local model may reword it (`--llm`), but a sentence that does not start with the move, or names another move, is replaced by the template sentence. Uncertain cards are not shown, only counted ("1 uncertain card (not counted)").

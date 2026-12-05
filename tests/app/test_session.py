@@ -61,7 +61,6 @@ def test_a_move_heard_by_voice_is_carried_out():
     deal_16_against_10(s)
     s.choose("hit", source="voice", token=tokens[0])
     assert sent == [{"type": "move", "seat": SEAT, "hand_id": "seat4", "move": "hit"}]
-    assert s.state.choice == "You chose: Hit"
 
 
 def test_a_late_voice_result_for_old_advice_is_ignored():

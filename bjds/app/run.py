@@ -33,11 +33,29 @@ class Options:
     llm: str | None
     fps: float
     select: bool
-    start_sim: bool
-    sim_args: list[str]
     piper_model: Path | None
     whisper_model: str | None
     log: Path
+
+
+def default_piper_model(root: Path) -> Path | None:
+    """The Piper voice, if it has been downloaded into the project's (git-ignored) models folder."""
+    model = root / "models" / "piper" / "en_US-lessac-medium.onnx"
+    return model if model.exists() else None
+
+
+def wait_for_simulator(url: str, fetch: Callable[[str], dict | None] = fetch_state,
+                       say: Callable[[str], None] = print, sleep: Callable[[float], None] = None) -> dict:
+    """The simulator is started on its own: wait until it answers, saying once how to start it."""
+    import time
+    sleep = sleep or time.sleep
+    told = False
+    while (state := fetch(url)) is None:
+        if not told:
+            say(f"Waiting for the simulator at {url}. Start it in another terminal: python -m sim.server")
+            told = True
+        sleep(0.5)
+    return state
 
 
 def parse_args(argv=None) -> Options:
@@ -46,24 +64,22 @@ def parse_args(argv=None) -> Options:
     p.add_argument("--real", action="store_true",
                    help="real table: advice only, never sends a move or bet, never asks the simulator")
     p.add_argument("--sim", default=SIM_URL, metavar="URL", help="simulator address (default %(default)s)")
-    p.add_argument("--no-start-sim", action="store_true", help="use a simulator that is already running")
-    p.add_argument("--voice", action="store_true", help="speak the advice and listen for the move")
+    p.add_argument("--no-voice", action="store_true", help="buttons and keys only: no spoken advice, no listening")
     p.add_argument("--autoplay", action="store_true",
                    help="simulator only: take the recommended choice each time (for testing)")
     p.add_argument("--llm", metavar="MODEL", help="local Ollama model for the advice sentence, e.g. qwen2.5:1.5b")
     p.add_argument("--fps", type=float, default=5, help="table readings per second")
     p.add_argument("--select", action="store_true", help="pick the table's video area again")
-    p.add_argument("--piper-model", type=Path, help="Piper voice (.onnx); without it macOS `say` is used")
+    p.add_argument("--piper-model", type=Path, default=default_piper_model(ROOT),
+                   help="Piper voice (.onnx; default models/piper/en_US-lessac-medium.onnx); without it macOS `say` speaks")
     p.add_argument("--whisper-model", help="override the Whisper model")
     p.add_argument("--log", type=Path, default=None, help="session log file (default logs/app-<date-time>.jsonl)")
-    p.add_argument("sim_args", nargs="*", help="extra simulator options after --, e.g. -- --shoe sim/shoes/16v10_low.json")
     a = p.parse_args(argv)
     if a.real and a.autoplay:
         p.error("--autoplay is for the simulator only: on a real table the player makes every move")
     log = a.log or ROOT / "logs" / f"app-{datetime.now():%Y%m%d-%H%M%S}.jsonl"
-    return Options(sim_url=None if a.real else a.sim, real=a.real, voice=a.voice, autoplay=a.autoplay,
-                   llm=a.llm, fps=a.fps,
-                   select=a.select, start_sim=not (a.real or a.no_start_sim), sim_args=a.sim_args,
+    return Options(sim_url=None if a.real else a.sim, real=a.real, voice=not a.no_voice, autoplay=a.autoplay,
+                   llm=a.llm, fps=a.fps, select=a.select,
                    piper_model=a.piper_model, whisper_model=a.whisper_model, log=log)
 
 

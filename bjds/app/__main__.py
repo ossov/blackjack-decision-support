@@ -1,63 +1,60 @@
-"""Start everything with one command.
+"""Start the whole system with one command: Recognition, the Engine, the overlay and Voice.
+The simulator is started on its own, first, in another terminal.
 
-    python -m bjds.app                      # simulator: starts it, opens the page, shows the overlay
-    python -m bjds.app --voice              # ... and speaks the advice and listens for the move
-    python -m bjds.app --llm qwen2.5:1.5b   # ... and lets a local model word the advice
-    python -m bjds.app -- --shoe sim/shoes/16v10_low.json --no-others   # simulator options after --
-    python -m bjds.app --real               # real table: advice only, nothing is ever sent
+    python -m sim.server --decision-seconds 20     # terminal 1: the simulator (open http://127.0.0.1:8765)
+    python -m bjds.app                             # terminal 2: everything else
+    python -m bjds.app --no-voice                  # buttons and keys only
+    python -m bjds.app --llm qwen2.5:1.5b          # a local model words the advice
+    python -m bjds.app --real                      # real table: advice only, nothing is ever sent
 
-The first run asks you to drag a box around the table's video area (config/capture.json).
-macOS asks once for Screen Recording (and, with --voice, Microphone) permission for your terminal.
-Ctrl+C in the terminal stops it and prints how fast and accurate the session was.
+In the simulator the App reads the table wherever its page is; on a real table the first run asks
+you to drag a box around the video area (config/capture.json). macOS asks once for Screen
+Recording and Microphone permission for your terminal. Ctrl+C stops it and prints a summary.
 """
 from __future__ import annotations
 
 import json
-import subprocess
-import sys
+import tempfile
 import threading
+import wave
 import time
 from dataclasses import asdict
 from datetime import datetime, timezone
 from functools import partial
 
-from .run import ROOT, build_session, parse_args, Pipeline
+from .run import build_session, parse_args, Pipeline, wait_for_simulator
 from .sim_hints import fetch_state
 
 
-def start_simulator(url: str, extra: list[str]) -> subprocess.Popen | None:
-    if fetch_state(url) is not None:
-        print(f"Using the simulator already running at {url}")
-        return None
-    port = url.rsplit(":", 1)[-1].strip("/")
-    proc = subprocess.Popen([sys.executable, "-m", "sim.server", "--port", port, *extra], cwd=ROOT)
-    for _ in range(60):
-        if fetch_state(url) is not None:
-            break
-        time.sleep(0.25)
-    else:
-        proc.terminate()
-        raise SystemExit("The simulator did not start.")
-    subprocess.run(["open", url], check=False)            # the default browser
-    print(f"Started the simulator at {url} (pid {proc.pid})")
-    return proc
+def warm_up(audio) -> None:
+    """Transcribe half a second of silence, so Whisper is loaded (and downloaded the first time)
+    before the first turn instead of during it."""
+    with tempfile.TemporaryDirectory() as folder:
+        path = f"{folder}/silence.wav"
+        with wave.open(path, "wb") as w:
+            w.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
+            w.writeframes(bytes(2 * 8000))
+        audio.transcribe(path)
 
 
 def make_voice(opts):
     try:
         from bjds.voice.__main__ import LocalAudio
         from .voice_link import VoiceLink
-        audio = LocalAudio(opts.piper_model or ROOT / "models" / "missing.onnx", opts.whisper_model)
+        print("Loading Voice (Silero VAD and Whisper)...")
+        audio = LocalAudio(opts.piper_model or "missing.onnx", opts.whisper_model)
+        warm_up(audio)
     except Exception as error:
         print(f"Voice is off ({type(error).__name__}: {error}). The buttons and keys still work.")
         return None
+    print("Voice: " + ("Piper" if opts.piper_model else "macOS say") + " speaks, Whisper listens.")
     log_file = opts.log.with_name(opts.log.stem + "-voice.jsonl")
 
     def log(result):
         event = {"timestamp": datetime.now(timezone.utc).isoformat(), **asdict(result)}
         with log_file.open("a", encoding="utf-8") as f:
             f.write(json.dumps(event) + "\n")
-    print("Voice is on: say your move after the high beep.")
+    print("Voice is on: after the high beep say hit, stand, double or split (yes or no for insurance).")
     return VoiceLink(audio.speak, audio.listen, log)
 
 
@@ -76,7 +73,9 @@ def make_writer(model: str | None):
 def main(argv=None) -> None:
     opts = parse_args(argv)
     opts.log.parent.mkdir(parents=True, exist_ok=True)
-    sim = start_simulator(opts.sim_url, opts.sim_args) if opts.start_sim else None
+    if opts.sim_url:
+        wait_for_simulator(opts.sim_url)
+        print(f"Simulator found at {opts.sim_url}.")
 
     from bjds.recognise.capture import ScreenGrabber, load_region
     from bjds.recognise.layout import Layout
@@ -163,8 +162,6 @@ def main(argv=None) -> None:
         summary = session.stats.summary()
         session.engine.log.write("app_summary", **summary)
         print("Session summary:", json.dumps(summary))
-        if sim is not None:
-            sim.terminate()
 
 
 if __name__ == "__main__":

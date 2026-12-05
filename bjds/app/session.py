@@ -195,15 +195,18 @@ class Session:
                     message = f"Simulator refused it: {error_text}"
             self.engine.log.write("app_choice", action=action, amount=amount, source=source,
                                   accepted=True, reason=result.reason, sent=sent, send_error=error_text)
-            self.state = replace(self.state, choice=result.shown, message=message, listening=False)
+            shown = result.shown + (" (voice)" if source == "voice" and result.shown else "")
+            self.state = replace(self.state, choice=shown, message=message, listening=False)
             return self.state
 
     def voice_failed(self, token: int, transcripts: tuple[str, ...] = (), error: str | None = None) -> None:
         with self._lock:
             self.engine.log.write("app_voice_fallback", token=token, transcripts=list(transcripts), error=error)
             if token == self._token:
+                heard = " / ".join(f"'{t.strip()}'" for t in transcripts if t and t.strip())
                 self.state = replace(self.state, listening=False,
-                                     message="Didn't catch that. Use the buttons or keys.")
+                                     message=(f"Heard {heard}: not a move. " if heard else "Didn't catch that. ")
+                                     + "Use the buttons or keys.")
 
 
 def _cards(cards: tuple[str, ...]) -> str:
