@@ -302,3 +302,40 @@ def test_the_history_keeps_the_last_50_records():
         s.choose("bet", amount=10)
         s.choose("bet", amount=10)
     assert len(s.state.history) == 50
+
+
+# ------------------------------------------------------------------- restart
+def test_restart_puts_the_count_back_to_zero_and_the_decks_back_to_a_full_shoe():
+    s, _ = new_session()
+    deal_16_against_10(s)
+    assert s.state.running_count == -1
+    state = s.restart()
+    assert state.running_count == 0 and state.true_count == "0" and state.decks_left == 8
+    assert s.engine.counter.cards_seen == 0 and state.advice is None and state.buttons == ()
+
+
+def test_in_the_simulator_restart_also_deals_a_new_shoe_so_the_count_stays_right():
+    restarted = []
+    s, _ = new_session(restart_table=lambda: restarted.append(True))
+    deal_16_against_10(s)
+    s.restart()
+    assert restarted == [True]
+
+
+def test_on_a_real_table_restart_only_resets_the_count():
+    restarted = []
+    engine = Engine(EngineSettings(player_seat=SEAT, log_readings=False), real_table=True)
+    s = Session(engine, restart_table=lambda: restarted.append(True))
+    deal_16_against_10(s)
+    s.restart()
+    assert restarted == [] and s.state.running_count == 0
+
+
+def test_restart_stops_voice_and_is_in_the_history_and_the_session_log():
+    voice = StoppableVoice()
+    s, _ = new_session(voice=voice)
+    deal_16_against_10(s)
+    s.restart()
+    assert voice.stops == 1
+    assert "Restart" in s.state.history[-1]
+    assert any(e["event"] == "app_restart" for e in s.engine.log.events)

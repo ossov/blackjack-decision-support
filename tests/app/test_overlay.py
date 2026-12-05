@@ -100,3 +100,19 @@ def test_the_history_box_shows_the_records_newest_first_and_l_hides_it(overlay):
     assert overlay.history.sharingType() == AppKit.NSWindowSharingNone
     overlay.key("l")
     assert not overlay.history_on and not overlay.history.isVisible()
+
+
+def test_the_restart_button_asks_for_a_second_press_before_it_restarts():
+    restarts = []
+    ov = Overlay(FRAMES, on_choice=lambda b: None, screen_height=1080, on_restart=lambda: restarts.append(1))
+    try:
+        assert ov.restart_view.title() == "Restart   R"
+        ov.key("r")
+        assert restarts == [] and "again" in str(ov.restart_view.title())
+        ov.key("r")
+        assert restarts == [1] and ov.restart_view.title() == "Restart   R"
+        ov.restart_view.performClick_(None)
+        ov.restart_view.performClick_(None)
+        assert restarts == [1, 1]
+    finally:
+        ov.close()
