@@ -203,3 +203,19 @@ def test_a_waiting_move_is_dropped_if_the_table_moves_on():
     s.choose("hit")
     s.step(reading("player_turn", "20", "10"), sim_state=READY)      # a different hand now
     assert sent == []
+
+
+def test_when_voice_gives_up_the_overlay_shows_what_it_heard():
+    tokens = []
+    s, _ = new_session(voice=lambda advice, phase, legal, token: tokens.append(token))
+    deal_16_against_10(s)
+    s.voice_failed(tokens[0], ("uh what", "banana"))
+    assert "banana" in s.state.message and "buttons" in s.state.message
+
+
+def test_a_move_heard_by_voice_is_shown_as_heard_by_voice():
+    tokens = []
+    s, _ = new_session(voice=lambda advice, phase, legal, token: tokens.append(token))
+    deal_16_against_10(s)
+    s.choose("hit", source="voice", token=tokens[0])
+    assert s.state.choice == "You chose: Hit (voice)"

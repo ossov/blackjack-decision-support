@@ -8,10 +8,31 @@ from bjds.app.run import Pipeline, build_session, parse_args
 FRAME = Path(__file__).resolve().parents[1] / "fixtures" / "recognise" / "seed3_000014.jpg"
 
 
-def test_by_default_the_app_plays_the_simulator_with_voice_and_the_language_model_off():
+def test_one_command_starts_recognition_engine_overlay_and_voice_but_never_the_simulator():
     opts = parse_args([])
     assert opts.sim_url == "http://127.0.0.1:8765" and not opts.real
-    assert not opts.voice and opts.llm is None
+    assert opts.voice and opts.llm is None
+    assert not hasattr(opts, "start_sim")              # the simulator is started on its own
+
+
+def test_voice_can_be_turned_off():
+    assert not parse_args(["--no-voice"]).voice
+
+
+def test_the_piper_voice_is_taken_from_the_projects_models_folder_when_it_is_there(tmp_path):
+    from bjds.app.run import default_piper_model
+    assert default_piper_model(tmp_path) is None
+    model = tmp_path / "models" / "piper" / "en_US-lessac-medium.onnx"
+    model.parent.mkdir(parents=True)
+    model.write_bytes(b"x")
+    assert default_piper_model(tmp_path) == model
+
+
+def test_the_app_waits_for_the_simulator_and_says_how_to_start_it_once():
+    from bjds.app.run import wait_for_simulator
+    answers, said = [None, None, {"phase": "betting"}], []
+    state = wait_for_simulator("http://sim", fetch=lambda url: answers.pop(0), say=said.append, sleep=lambda s: None)
+    assert state == {"phase": "betting"} and len(said) == 1 and "python -m sim.server" in said[0]
 
 
 def test_real_table_mode_never_sends_moves_and_never_asks_the_simulator():
