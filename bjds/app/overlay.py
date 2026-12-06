@@ -38,7 +38,7 @@ from .vision import COLOURS as BOX_COLOURS, VisionBox
 COLOURS = {
     "hit": (0.16, 0.62, 0.27), "stand": (0.78, 0.16, 0.16), "double": (0.85, 0.51, 0.17),
     "split": (0.16, 0.44, 0.84), "bet": (0.72, 0.53, 0.04), "yes": (0.16, 0.62, 0.27),
-    "no": (0.78, 0.16, 0.16), "none": (0.25, 0.25, 0.28),
+    "no": (0.78, 0.16, 0.16), "seat": (0.30, 0.42, 0.60), "none": (0.25, 0.25, 0.28),
 }
 CARD_W = 300           # information card width (points)
 PANEL_W = 300          # button panel width (room for the history lines)
@@ -494,16 +494,23 @@ class Overlay:
             self.restart_view.removeFromSuperview()
         history_h = _height(self.history_view, w - 2 * PAD) if self.history_on else 0
         extra = history_h + GAP if history_h else 0
-        height = PAD + len(buttons) * (BUTTON_H + GAP) + 2 * TOGGLE_H + GAP + PAD + extra
+        seat_row = bool(buttons) and all(b.action == "seat" for b in buttons)    # 1-7 side by side
+        rows = 1 if seat_row else len(buttons)
+        height = PAD + rows * (BUTTON_H + GAP) + 2 * TOGGLE_H + GAP + PAD + extra
+        seat_w = (w - 2 * PAD - (len(buttons) - 1) * 6) / max(1, len(buttons))
         self.panel.setFrame_display_(_cocoa_rect(Rect(r.left + r.width - w, r.top, w, height),
                                                  self.screen_height), True)
         self.panel_view.setFrame_(NSMakeRect(0, 0, w, height))
         for i, b in enumerate(buttons):
-            y = height - PAD - (i + 1) * BUTTON_H - i * GAP
-            view = NSButton.buttonWithTitle_target_action_(f"{b.label}   {b.key}", self.target, "pressed:")
+            title = b.key if seat_row else f"{b.label}   {b.key}"
+            view = NSButton.buttonWithTitle_target_action_(title, self.target, "pressed:")
             view.setTag_(i)
             view.setBordered_(False)
-            view.setFrame_(NSMakeRect(PAD, y, w - 2 * PAD, BUTTON_H))
+            if seat_row:
+                view.setFrame_(NSMakeRect(PAD + i * (seat_w + 6), height - PAD - BUTTON_H, seat_w, BUTTON_H))
+            else:
+                y = height - PAD - (i + 1) * BUTTON_H - i * GAP
+                view.setFrame_(NSMakeRect(PAD, y, w - 2 * PAD, BUTTON_H))
             view.setWantsLayer_(True)
             colour = COLOURS.get(b.action, COLOURS["none"])
             view.layer().setBackgroundColor_(_cg(colour, 1.0 if b.recommended else 0.55))
@@ -513,7 +520,7 @@ class Overlay:
                 view.layer().setBorderColor_(_cg((1, 1, 1)))
             font = NSFont.systemFontOfSize_weight_(18 if b.recommended else 16, HEAVY if b.recommended else BOLD)
             view.setAttributedTitle_(NSAttributedString.alloc().initWithString_attributes_(
-                f"{b.label}   {b.key}", {NSFontAttributeName: font,
+                title, {NSFontAttributeName: font,
                                         NSForegroundColorAttributeName: _ns((1, 1, 1), 1.0 if b.recommended else 0.8)}))
             self.panel_view.addSubview_(view)
             self.button_views.append(view)

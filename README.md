@@ -89,6 +89,7 @@ python -m bjds.app --autoplay --no-voice                  # simulator only: take
 python -m bjds.app --real                                 # real table: advice only, nothing is ever sent
 ```
 
+- At launch the overlay asks which seat you are at: buttons 1-7 (or keys 1-7). The App advises and checks moves for that seat only, and gives no advice until you pick. The simulator is not told: start it in the same seat (`python -m sim.server --seat N`, default 4). `--autoplay` keeps seat 4.
 - The App waits for the simulator if it is not running yet. In the simulator it reads the table wherever the page is (the page reports its position); on a real table it uses the saved area in `config/capture.json`.
 - Voice loads Silero VAD and Whisper `base.en` at start-up (the model downloads once, about 145 MB). On your turn it speaks the advice, beeps, listens for hit, stand, double or split (yes or no for insurance), and the overlay shows what it heard. Piper speaks when its voice is in `models/piper/`; otherwise macOS `say` does. Speaking and listening take a few seconds, so `--decision-seconds 20` gives the simulator's timer more time.
 - Each frame: screen capture -> Recognition (bubbles) -> Engine (cards, count, move) -> advice -> overlay (and Voice). The player's choice goes to the Engine, which checks it; in the simulator the Engine's command is then sent to the simulator. With `--real` nothing is sent and the simulator is never asked.

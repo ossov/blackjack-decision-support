@@ -89,7 +89,8 @@ def build_session(opts: Options, send: Callable[[dict], object] | None = None,
     settings = EngineSettings.load(ENGINE_CONFIG)
     engine = Engine(settings, log_path=log_path, real_table=opts.real)
     return Session(engine, writer=writer, send=None if opts.real else send, voice=voice,
-                   autoplay=opts.autoplay, restart_table=None if opts.real else restart_table)
+                   autoplay=opts.autoplay, restart_table=None if opts.real else restart_table,
+                   ask_seat=not opts.autoplay)
 
 
 def capture_area(view: dict | None, saved: dict | None) -> dict | None:

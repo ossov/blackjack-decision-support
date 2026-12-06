@@ -17,7 +17,7 @@ from typing import Callable
 from bjds.engine import Engine
 
 from .advice import Advice, Writer, explain
-from .controls import Button, buttons_for
+from .controls import Button, buttons_for, seat_buttons
 
 VoiceTurn = Callable[[Advice, str, frozenset, int], None]     # advice, phase, legal moves, token
 
@@ -41,6 +41,7 @@ class OverlayState:
 
 
 HISTORY_SIZE = 50
+ASK_SEAT = "Which seat are you at? Pick 1-7 on the right."
 
 
 def two_places(true_count: float) -> str:
@@ -96,8 +97,10 @@ def _key(rec: dict | None) -> tuple | None:
 class Session:
     def __init__(self, engine: Engine, writer: Writer | None = None,
                  send: Callable[[dict], object] | None = None, voice: VoiceTurn | None = None,
-                 autoplay: bool = False, restart_table: Callable[[], object] | None = None):
+                 autoplay: bool = False, restart_table: Callable[[], object] | None = None,
+                 ask_seat: bool = False):
         self.engine = engine
+        self.seat: int | None = None if ask_seat else engine.player_seat   # None: not picked yet
         self.autoplay = autoplay and not engine.real_table     # simulator testing only
         self.writer = writer
         self.send = None if engine.real_table else send
@@ -121,7 +124,7 @@ class Session:
         self._sim_state = sim_state
         with self._lock:
             out = self.engine.process(reading)
-            rec = out.recommendation
+            rec = out.recommendation if self.seat is not None else None   # no advice until you pick your seat
             active = reading.get("active_hand") if isinstance(reading, dict) else reading.active_hand
             if rec is not None and rec["kind"] == "move" and rec["hand_id"] != active:
                 rec = None          # the player's bubble is not green: another seat, the dealer or nobody is playing
@@ -147,6 +150,8 @@ class Session:
                 player_hands=tuple((tuple(c for c in h["cards"] if c != "?"), h["total"])
                                    for h in ov["player_hands"]),
                 uncertain=ov["uncertain_cards"])
+            if self.seat is None:
+                self.state = replace(self.state, buttons=tuple(seat_buttons()), message=ASK_SEAT)
             token = self._token
             start_voice = (new and rec is not None and rec["kind"] in ("move", "insurance")
                            and self.voice and not self.autoplay)
@@ -173,6 +178,8 @@ class Session:
     # ----------------------------------------------------------------- choices
     def choose(self, action: str, source: str = "button", amount: float | None = None,
                token: int | None = None) -> OverlayState:
+        if action == "seat":
+            return self.sit(int(amount))
         with self._lock:
             if token is not None and token != self._token:
                 self.engine.log.write("app_stale_choice", action=action, source=source, token=token)
@@ -258,6 +265,19 @@ class Session:
         else:
             advised = choice_label(rec["action"])
         return "" if advised == choice_label(action, amount) else f"  advised {advised}"
+
+    def sit(self, seat: int) -> OverlayState:
+        """The player picked their seat: the Engine advises and checks moves for that seat only."""
+        with self._lock:
+            self.seat = seat
+            self.engine.settings.player_seat = seat
+            self.engine.log.write("app_seat", seat=seat)
+            self._rec, self._rec_key = None, ("seat", seat)     # the next reading gives fresh advice
+            self._token += 1
+            self._pending = None
+            self.state = replace(self.state, buttons=(), advice=None, message=None)
+            self._record(f"Seat {seat}")
+            return self.state
 
     def _record(self, text: str) -> None:
         line = f"{time.strftime('%H:%M:%S')}  {text}"
