@@ -92,3 +92,9 @@ def test_voice_says_only_the_move_and_nothing_about_the_count():
     assert said == {"hit": "Hit.", "stand": "Stand.", "double": "Double.", "split": "Split."}
     assert spoken_words(Advice("no", "No insurance. Count is -1 (take it at +3 or more).", "template")) == "No insurance."
     assert spoken_words(Advice("yes", "Yes, take insurance. Count is +4.", "template")) == "Take insurance."
+
+
+def test_voice_says_the_models_sentence_when_the_model_worded_the_advice():
+    from bjds.app.advice import spoken_words
+    sentence = "Hit. Sixteen is weak against a ten."
+    assert spoken_words(Advice("hit", sentence, "llm")) == sentence

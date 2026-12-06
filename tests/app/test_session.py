@@ -446,3 +446,62 @@ def test_the_models_sentence_and_its_time_go_in_the_session_log():
     s.wait_for_writer()
     worded = [e for e in s.engine.log.events if e["event"] == "app_advice" and e["source"] == "llm"]
     assert worded and worded[-1]["action"] == "hit" and worded[-1]["ms"] >= 0
+
+
+def test_the_model_does_not_word_the_bet_advice():
+    prompts = []
+    s, _ = new_session(writer=lambda prompt: prompts.append(prompt) or "Bet $10 on a hand of 10.")
+    s.step(reading("betting"))
+    s.wait_for_writer()
+    assert prompts == [] and s.state.advice.source == "template"
+
+
+def test_a_rejected_model_sentence_is_logged_with_its_text_and_why():
+    s, _ = new_session(writer=lambda prompt: "Stand. Sixteen is too risky to hit.")
+    deal_16_against_10(s)
+    s.wait_for_writer()
+    rejected = [e for e in s.engine.log.events if e["event"] == "app_advice_model_rejected"]
+    assert rejected[-1]["text"] == "Stand. Sixteen is too risky to hit." and rejected[-1]["why"] == "check"
+
+
+def test_a_model_error_is_logged_as_an_error_not_as_a_rejected_sentence():
+    def broken(prompt):
+        raise TimeoutError("timed out")
+    s, _ = new_session(writer=broken)
+    deal_16_against_10(s)
+    s.wait_for_writer()
+    events = s.engine.log.events
+    assert not any(e["event"] == "app_advice_model_rejected" for e in events)
+    assert "timed out" in next(e for e in events if e["event"] == "app_advice_model_failed")["error"]
+
+
+# ------------------------------------------------------- Voice says the model's sentence
+def test_with_a_model_voice_waits_for_its_sentence_and_says_it():
+    turns = []
+    writer, gate = slow_writer("Hit. Sixteen is weak against a ten.")
+    s, _ = new_session(writer=writer, voice=lambda advice, phase, legal, token: turns.append(advice))
+    deal_16_against_10(s)
+    assert turns == []
+    gate.set()
+    s.wait_for_writer()
+    assert [(a.text, a.source) for a in turns] == [("Hit. Sixteen is weak against a ten.", "llm")]
+
+
+def test_when_the_models_sentence_is_rejected_voice_still_asks_with_the_engines_move():
+    turns = []
+    s, _ = new_session(writer=lambda prompt: "Stand. Sixteen is too risky to hit.",
+                       voice=lambda advice, phase, legal, token: turns.append(advice))
+    deal_16_against_10(s)
+    s.wait_for_writer()
+    assert [(a.action, a.source) for a in turns] == [("hit", "template")]
+
+
+def test_voice_never_asks_about_advice_that_changed_while_the_model_was_writing():
+    turns = []
+    writer, gate = slow_writer("Hit. Sixteen is weak against a ten.")
+    s, _ = new_session(writer=writer, voice=lambda advice, phase, legal, token: turns.append(advice))
+    deal_16_against_10(s)
+    s.step(reading("player_turn", "19", "10"))          # new advice: stand
+    gate.set()
+    s.wait_for_writer()
+    assert [a.action for a in turns] == ["stand"]

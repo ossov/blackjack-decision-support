@@ -188,3 +188,16 @@ def test_a_two_decimal_true_count_and_three_digit_numbers_fit_their_boxes_withou
     for name in overlay.STATS:
         field = overlay.stat_values[name]
         assert field.cell().cellSize().width <= field.frame().size.width, name
+
+
+# ------------------------------------------------------- the model's sentence
+def test_a_model_sentence_keeps_the_move_alone_in_the_big_bar_and_shows_the_whole_sentence_below(overlay):
+    sentence = "Stand with a hand of 19 against an Ace, having a count of -2."
+    overlay.show(OverlayState(advice=Advice("stand", sentence, "llm")))
+    assert overlay.move_text() == "STAND" and overlay.move_colour() == "stand"
+    assert str(overlay.reason.stringValue()) == sentence
+
+
+def test_a_model_insurance_sentence_shows_the_answer_in_the_big_bar(overlay):
+    overlay.show(OverlayState(advice=Advice("no", "No, the count of -1 is too low for insurance.", "llm")))
+    assert overlay.move_text() == "NO INSURANCE"

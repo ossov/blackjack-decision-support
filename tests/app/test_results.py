@@ -87,3 +87,19 @@ def test_one_command_writes_the_tables_to_a_markdown_file(tmp_path):
 def test_rounds_match_when_the_app_sees_betting_open_before_the_simulator_logs_bets_closed():
     early = [dict(e, t=e["t"] - 16) if e["event"] == "round_start" else e for e in APP]   # App: betting opens
     assert [r["round"] for r in compare_cards(early, SIM)] == [1, 2]
+
+
+def test_rounds_close_together_are_each_matched_to_their_own_simulator_round():
+    sim = [{"event": "round_start", "time": 100.0, "round": 1, "running_count": 0}, sim_card(101, 1, "5"),
+           {"event": "round_start", "time": 109.0, "round": 2, "running_count": 1}, sim_card(110, 2, "9")]
+    app = [{"t": 85.0, "event": "round_start", "round": 1, "running_count": 0}, app_card(101, 1, "5"),
+           {"t": 104.0, "event": "round_start", "round": 2, "running_count": 1}, app_card(110, 2, "9")]
+    assert [(r["round"], r["correct"]) for r in compare_cards(app, sim)] == [(1, 1), (2, 1)]
+
+
+def test_model_errors_are_counted_apart_from_sentences_the_check_rejected():
+    app = APP + [{"t": 220.0, "event": "app_advice_model_rejected", "why": "check", "text": "Stand."},
+                 {"t": 221.0, "event": "app_advice_model_failed", "error": "TimeoutError: timed out"}]
+    text = session_tables(app, None)
+    assert "| Model sentences rejected by the move check | 1 |" in text
+    assert "| Model errors or timeouts | 1 |" in text
