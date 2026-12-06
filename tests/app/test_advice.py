@@ -124,3 +124,9 @@ def test_an_insurance_sentence_must_be_about_insurance():
 def test_the_insurance_prompt_says_what_insurance_is():
     prompt = prompt_for(INSURANCE).lower()
     assert "side bet" in prompt and "ace" in prompt and "insurance" in prompt
+
+
+def test_a_sentence_that_swaps_the_hand_and_the_dealers_card_fails_the_check():
+    hit = dict(MOVE, action="hit", reason="hit, 16 against 10, count is -1")
+    assert not check_sentence("Hit with a hand of 10 against 16, your count is -1.", hit)
+    assert check_sentence("Hit with 16 against a 10, your count is -1.", hit)
