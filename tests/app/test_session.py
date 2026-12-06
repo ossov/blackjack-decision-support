@@ -311,6 +311,7 @@ def test_restart_puts_the_count_back_to_zero_and_the_decks_back_to_a_full_shoe()
     assert s.state.running_count == -1
     state = s.restart()
     assert state.running_count == 0 and state.true_count == "0.00" and state.decks_left == 8
+    assert state.cards_played == 0
     assert s.engine.counter.cards_seen == 0 and state.advice is None and state.buttons == ()
 
 
@@ -393,3 +394,8 @@ def test_another_seats_turn_gets_no_advice_once_you_have_picked_your_seat():
     s.step(reading_at(4, "betting"))
     s.step(reading_at(4, "dealing", "10", "10", active=False))
     assert s.step(reading_at(4, "player_turn", "16", "10")).advice is None
+
+
+def test_the_overlay_shows_how_many_cards_have_been_played_this_shoe():
+    s, _ = new_session()
+    assert deal_16_against_10(s).cards_played == 3          # your 10 and 6, the dealer's 10

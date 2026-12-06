@@ -43,9 +43,9 @@ def test_the_card_sits_at_the_top_left_of_its_area_and_never_outside_it(overlay)
     assert f.size.height <= 290
 
 
-def test_the_count_is_shown_as_big_numbers_with_their_names(overlay):
-    overlay.show(OverlayState(running_count=3, true_count="+1", decks_left=6.5))
-    assert overlay.stat("Running") == "+3" and overlay.stat("True") == "+1" and overlay.stat("Decks") == "6.5"
+def test_the_count_and_the_cards_played_are_shown_as_big_numbers_with_their_names(overlay):
+    overlay.show(OverlayState(running_count=3, true_count="+1", decks_left=6.5, cards_played=78))
+    assert overlay.stat("Running") == "+3" and overlay.stat("True") == "+1" and overlay.stat("Cards") == "78"
 
 
 def test_the_move_is_shown_big_in_the_simulators_colour_for_it(overlay):
