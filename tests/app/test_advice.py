@@ -101,3 +101,15 @@ def test_a_move_sentence_must_name_the_hand_and_the_dealers_card_in_digits_or_wo
 def test_the_prompt_asks_for_the_engines_facts_only_and_no_promise_of_winning():
     prompt = prompt_for(DOUBLE)
     assert "11 against 6" in prompt and "no other numbers" in prompt and "win" in prompt
+
+
+def test_a_no_insurance_sentence_that_says_take_insurance_fails_the_check():
+    assert not check_sentence("No, take insurance with a count of +2.", INSURANCE)
+    assert check_sentence("No, do not take insurance with a count of +2.", INSURANCE)
+    assert check_sentence("No insurance, the count is only +2.", INSURANCE)
+
+
+def test_a_yes_insurance_sentence_that_says_do_not_take_it_fails_the_check():
+    take = dict(INSURANCE, action="yes", reason="Count is +4 (take it at +3 or more)")
+    assert not check_sentence("Yes, but do not take insurance at +4.", take)
+    assert check_sentence("Yes, take insurance, the count is +4.", take)
