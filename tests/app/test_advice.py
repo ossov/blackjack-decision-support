@@ -130,3 +130,21 @@ def test_a_sentence_that_swaps_the_hand_and_the_dealers_card_fails_the_check():
     hit = dict(MOVE, action="hit", reason="hit, 16 against 10, count is -1")
     assert not check_sentence("Hit with a hand of 10 against 16, your count is -1.", hit)
     assert check_sentence("Hit with 16 against a 10, your count is -1.", hit)
+
+
+def test_the_insurance_prompt_never_asks_for_a_hand_and_forbids_the_players_cards():
+    prompt = prompt_for(INSURANCE)
+    assert "say the hand" not in prompt
+    assert "Do not mention the player's cards" in prompt
+
+
+def test_the_insurance_prompt_shows_an_example_sentence_for_the_engines_answer():
+    yes = dict(INSURANCE, action="yes", reason="yes to insurance, count is +4 (take it at +3 or more)")
+    assert '"No insurance, the count is below +3' in prompt_for(INSURANCE)
+    assert '"Yes, take insurance, the count is at +3 or more' in prompt_for(yes)
+
+
+def test_the_example_sentences_pass_the_check_themselves():
+    yes = dict(INSURANCE, action="yes", reason="yes to insurance, count is +4 (take it at +3 or more)")
+    assert check_sentence("No insurance, the count is +2, so the side bet does not pay.", INSURANCE)
+    assert check_sentence("Yes, take insurance, the count is at +4, so the side bet pays.", yes)
