@@ -40,6 +40,7 @@ COLOURS = {
     "split": (0.16, 0.44, 0.84), "bet": (0.72, 0.53, 0.04), "yes": (0.16, 0.62, 0.27),
     "no": (0.78, 0.16, 0.16), "seat": (0.30, 0.42, 0.60), "none": (0.25, 0.25, 0.28),
 }
+BAR = {"yes": "TAKE INSURANCE", "no": "NO INSURANCE"}     # the big bar for a model sentence
 CARD_W = 300           # information card width (points)
 PANEL_W = 300          # button panel width (room for the history lines)
 PAD = 14
@@ -321,6 +322,10 @@ class Overlay:
             self._move = "none"
             self.move_label.setStringValue_("WAIT" if state.stage in ("dealing", "dealer_turn") else "")
             self.reason.setStringValue_("")
+        elif advice.source == "llm":           # the model's sentence goes below; the bar keeps the move
+            self._move = advice.action if advice.action in COLOURS else "none"
+            self.move_label.setStringValue_(BAR.get(advice.action, advice.action.upper()))
+            self.reason.setStringValue_(advice.text)
         else:
             self._move = advice.action if advice.action in COLOURS else "none"
             head, _, rest = advice.text.partition(". ")

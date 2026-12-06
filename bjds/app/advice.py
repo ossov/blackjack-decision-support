@@ -76,11 +76,23 @@ def _facts_ok(text: str, rec: dict) -> bool:
             return False
     hand = _HAND.search(rec["reason"]) if rec["kind"] == "move" else None
     if hand:
-        said = {v for _, v in _numbers(text)}
+        said = [v for _, v in _numbers_in_order(text)]
         for part in hand.groups():
             if part.isdigit() and float(part) not in said:
                 return False
+        mine, dealer = hand.groups()
+        if mine.isdigit() and dealer.isdigit() and mine != dealer:
+            if said.index(float(dealer)) < said.index(float(mine)):
+                return False              # "10 against 16" for 16 against 10: hand and dealer swapped
     return True
+
+
+def _numbers_in_order(text: str) -> list[tuple[str, float]]:
+    """Like _numbers, but in the order they are written (digits and words together)."""
+    found = [(m.start(), m.group(1), float(m.group(2))) for m in _NUMBER.finditer(text)]
+    found += [(m.start(), "", float(_WORDS[m.group(0)]))
+              for m in re.finditer(r"[a-z]+(?:-[a-z]+)?", text.lower()) if m.group(0) in _WORDS]
+    return [(sign, value) for _, sign, value in sorted(found)]
 
 
 def check_sentence(text: str, rec: dict) -> bool:
@@ -100,6 +112,8 @@ def check_sentence(text: str, rec: dict) -> bool:
         others += ["no" if action == "yes" else "yes"]
     if any(re.search(rf"\b{_STEMS.get(o, o)}", text.lower()) for o in others):
         return False
+    if rec["kind"] == "insurance" and "insurance" not in text.lower():
+        return False                      # "Yes, take the hand..." is not about insurance
     if action == "no" and _takes_insurance(text):
         return False                      # "No, take insurance..." contradicts itself
     return _facts_ok(text, rec)
@@ -121,6 +135,9 @@ def clean_sentence(raw: str) -> str:
 def prompt_for(rec: dict) -> str:
     action = _action(rec)
     detail = _money(rec["amount"]) if rec["kind"] == "bet" else action
+    if rec["kind"] == "insurance":
+        detail = ("yes, take insurance" if action == "yes" else "no, do not take insurance") + \
+                 " (insurance is a side bet offered when the dealer shows an ace; say the word insurance)"
     return ("You explain blackjack advice to a player in one short spoken sentence (under 20 words). "
             f"The decision is already made: {detail}. Its reason: \"{rec['reason']}\". "
             f"Start the sentence with the word \"{action.capitalize()}\". "
@@ -129,16 +146,27 @@ def prompt_for(rec: dict) -> str:
             "Reply with the sentence only.")
 
 
+MODEL_KINDS = ("move", "insurance")      # the model words these; a bet keeps the template sentence
+
+
+def ask_model(rec: dict, writer: Writer) -> tuple[Advice | None, str | None, str | None]:
+    """The model's sentence for this advice: (Advice, text, None) when it passes the check,
+    (None, text, "check") when the check rejects it, (None, None, error) when the model failed."""
+    try:
+        text = clean_sentence(writer(prompt_for(rec)))
+    except Exception as error:
+        return None, None, f"{type(error).__name__}: {error}"
+    if not check_sentence(text, rec):
+        return None, text, "check"
+    return Advice(_action(rec), text, "llm"), text, None
+
+
 def explain(rec: dict, writer: Writer | None = None) -> Advice:
-    action = _action(rec)
     if writer is not None:
-        try:
-            text = clean_sentence(writer(prompt_for(rec)))
-            if check_sentence(text, rec):
-                return Advice(action, text, "llm")
-        except Exception:
-            pass
-    return Advice(action, template_sentence(rec), "template")
+        advice, _, _ = ask_model(rec, writer)
+        if advice is not None:
+            return advice
+    return Advice(_action(rec), template_sentence(rec), "template")
 
 
 class OllamaWriter:
@@ -169,5 +197,8 @@ SPOKEN = {"hit": "Hit.", "stand": "Stand.", "double": "Double.", "split": "Split
 
 
 def spoken_words(advice: Advice) -> str:
-    """What Voice says: the move only, nothing about the count (the overlay shows the reason)."""
+    """What Voice says: the model's sentence when the model worded the advice (it passed the move
+    check), otherwise the move only."""
+    if advice.source == "llm":
+        return advice.text
     return SPOKEN.get(advice.action, advice.text)

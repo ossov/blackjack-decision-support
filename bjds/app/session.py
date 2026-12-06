@@ -16,7 +16,7 @@ from typing import Callable
 
 from bjds.engine import Engine
 
-from .advice import Advice, Writer, explain
+from .advice import MODEL_KINDS, Advice, Writer, ask_model, explain
 from .controls import Button, buttons_for, seat_buttons
 
 VoiceTurn = Callable[[Advice, str, frozenset, int], None]     # advice, phase, legal moves, token
@@ -116,7 +116,7 @@ class Session:
         self._sim_state: dict | None = None      # simulator only: is it ready for the player's choice?
         self._pending: tuple | None = None        # (action, source, amount, token) waiting for it
         self._voiced = False                      # Voice is asking about the current advice
-        self._writer_thread: threading.Thread | None = None
+        self._writer_threads: list[threading.Thread] = []
 
     # ---------------------------------------------------------------- readings
     def step(self, reading: dict, since: float | None = None, sim_state: dict | None = None) -> OverlayState:
@@ -140,8 +140,6 @@ class Session:
                     advice = explain(rec)                 # the template at once; the model's wording follows
                     self.engine.log.write("app_advice", round=out.round, token=self._token,
                                           **advice.to_dict())
-                    if self.writer is not None:
-                        self._ask_writer(rec, out.round, self._token)
                     fresh.update(advice=advice, buttons=tuple(buttons_for(rec)))
                 if out.stage == "betting" and rec is not None:
                     fresh["choice"] = None
@@ -160,7 +158,11 @@ class Session:
             token = self._token
             start_voice = (new and rec is not None and rec["kind"] in ("move", "insurance")
                            and self.voice and not self.autoplay)
-            if start_voice:
+            phase = None if rec is None else ("turn" if rec["kind"] == "move" else "insurance")
+            model = new and rec is not None and rec["kind"] in MODEL_KINDS and self.writer is not None
+            if model:       # the model words it on its own thread; Voice then says its sentence
+                self._ask_writer(rec, out.round, token, phase if start_voice else None)
+            elif start_voice:
                 self.state = replace(self.state, listening=True)
         pending = self._pending
         if pending is not None and (pending[3] != self._token or self._ready(pending[0])):
@@ -174,32 +176,41 @@ class Session:
             self.voice.stop()       # the question being asked is out of date: stop asking it
         if new:
             self._voiced = bool(start_voice)
-        if start_voice:
-            phase = "turn" if rec["kind"] == "move" else "insurance"
+        if start_voice and not model:
             self.voice(self.state.advice, phase, frozenset(rec["legal_moves"]), token)
         self.stats.add((time.perf_counter() - start) * 1000)
         return self.state
 
-    def _ask_writer(self, rec: dict, round_no, token: int) -> None:
+    def _ask_writer(self, rec: dict, round_no, token: int, voice_phase: str | None) -> None:
         """The local model words the advice on its own thread, so the overlay never waits for it.
-        Its sentence replaces the template only if it passes the move check (advice.explain) and the
-        advice has not changed in the meantime."""
+        Its sentence replaces the template only if it passes the move check and the advice has not
+        changed meanwhile. With Voice on, the Voice turn starts once the model has answered: it says
+        the model's sentence, or just the move if the sentence was rejected or the model failed."""
         def work():
             start = time.perf_counter()
-            advice = explain(rec, self.writer)
+            advice, text, why = ask_model(rec, self.writer)
             ms = round((time.perf_counter() - start) * 1000, 1)
             with self._lock:
-                if advice.source != "llm":
-                    self.engine.log.write("app_advice_model_rejected", round=round_no, token=token, ms=ms)
-                elif token == self._token:
+                current = token == self._token
+                if advice is None and text is None:
+                    self.engine.log.write("app_advice_model_failed", round=round_no, token=token, ms=ms, error=why)
+                elif advice is None:
+                    self.engine.log.write("app_advice_model_rejected", round=round_no, token=token, ms=ms,
+                                          why=why, text=text)
+                elif current:
                     self.state = replace(self.state, advice=advice)
                     self.engine.log.write("app_advice", round=round_no, token=token, ms=ms, **advice.to_dict())
-        self._writer_thread = threading.Thread(target=work, daemon=True)
-        self._writer_thread.start()
+                if current and voice_phase is not None:
+                    self.state = replace(self.state, listening=True)
+                    self.voice(self.state.advice, voice_phase, frozenset(rec["legal_moves"]), token)
+        self._writer_threads = [t for t in self._writer_threads if t.is_alive()]
+        thread = threading.Thread(target=work, daemon=True)
+        self._writer_threads.append(thread)
+        thread.start()
 
     def wait_for_writer(self, timeout: float = 10) -> None:
-        if self._writer_thread is not None:
-            self._writer_thread.join(timeout)
+        for thread in list(self._writer_threads):
+            thread.join(timeout)
 
     # ----------------------------------------------------------------- choices
     def choose(self, action: str, source: str = "button", amount: float | None = None,

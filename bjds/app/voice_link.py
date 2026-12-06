@@ -1,6 +1,7 @@
 """Runs Voice turns one at a time on their own thread, so recording never blocks the overlay.
 
-Voice (Component 5) says the move (only the move: see advice.spoken_words), listens for an allowed word and returns a move or asks
+Voice (Component 5) says the advice (the model's checked sentence, or just the move: see advice.spoken_words),
+listens for an allowed word and returns a move or asks
 for the buttons. The move goes to the session with the turn's token; the session ignores it if
 the advice has changed since (see Session.choose).
 

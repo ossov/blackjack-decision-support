@@ -25,7 +25,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 TENS = {"10", "J", "Q", "K", "T"}
 MATCH_WINDOW = 30.0     # seconds: the App logs a round when betting opens, the simulator when bets close
-                        # (about 15 s later); rounds are always further apart than this
+                        # (about 15-22 s later)
+EARLY = 5.0             # the simulator's round may be logged up to this long before the App's
 
 
 def load(path: Path) -> list[dict]:
@@ -45,13 +46,19 @@ def _sim_rounds(sim: list[dict]) -> list[tuple[float, int]]:
 
 
 def _matched_rounds(app: list[dict], sim: list[dict]) -> list[tuple[dict, dict]]:
-    """(App round_start, simulator round_start) pairs: the simulator round that started nearest in time."""
-    starts = [e for e in sim if e["event"] == "round_start"]
+    """(App round_start, simulator round_start) pairs. The App sees betting open before the simulator
+    logs bets closed, so each App round goes with the next simulator round not already taken (rounds
+    can start under 10 s apart, so "nearest in time" could pick the round before)."""
+    starts = sorted((e for e in sim if e["event"] == "round_start"), key=_time)
+    taken: set[int] = set()
     pairs = []
-    for a in (e for e in app if e["event"] == "round_start"):
-        near = [s for s in starts if abs(_time(s) - _time(a)) <= MATCH_WINDOW]
-        if near:
-            pairs.append((a, min(near, key=lambda s: abs(_time(s) - _time(a)))))
+    for a in sorted((e for e in app if e["event"] == "round_start"), key=_time):
+        t = _time(a)
+        nxt = next((i for i, s in enumerate(starts)
+                    if i not in taken and t - EARLY <= _time(s) <= t + MATCH_WINDOW), None)
+        if nxt is not None:
+            taken.add(nxt)
+            pairs.append((a, starts[nxt]))
     return pairs
 
 
@@ -133,9 +140,11 @@ def session_tables(app: list[dict], sim: list[dict] | None) -> str:
     worded = [e for e in advice if e.get("source") == "llm"]
     model_ms = [e["ms"] for e in worded if "ms" in e]
     rejected = sum(1 for e in app if e["event"] == "app_advice_model_rejected")
+    failed = sum(1 for e in app if e["event"] == "app_advice_model_failed")
     timing += [("Advice given", len(keys)),
                ("Advice worded by the language model", f"{len({e.get('token', id(e)) for e in worded})} of {len(keys)}"),
-               ("Model sentences rejected by the move check", rejected)]
+               ("Model sentences rejected by the move check", rejected),
+               ("Model errors or timeouts", failed)]
     if model_ms:
         timing.append(("Language model time, median", f"{statistics.median(model_ms):.0f} ms"))
     parts.append(_table("Speed and advice (App)", timing))
