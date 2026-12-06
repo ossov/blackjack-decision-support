@@ -142,3 +142,31 @@ def test_many_cards_still_fit_inside_the_card(overlay):
     overlay.show(OverlayState(player_hands=((("2", "2", "3", "2", "A", "3", "2", "4"), "19"),)))
     right = max(t.frame().origin.x + t.frame().size.width for t in overlay.card_tiles)
     assert right <= overlay.card.frame().size.width
+
+
+# ------------------------------------------------------- clicks through the App's event loop
+def _click(view):
+    """Post a real mouse press and release on a view, as the window server would."""
+    app, window = AppKit.NSApplication.sharedApplication(), view.window()
+    point = view.convertPoint_toView_(AppKit.NSMakePoint(10, 8), None)
+    for kind in (AppKit.NSEventTypeLeftMouseDown, AppKit.NSEventTypeLeftMouseUp):
+        event = AppKit.NSEvent.mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure_(
+            kind, point, 0, 0, window.windowNumber(), None, 0, 1, 1.0)
+        app.postEvent_atStart_(event, False)
+
+
+def test_a_mouse_click_on_vision_reaches_the_overlay_through_the_apps_event_loop(overlay):
+    from bjds.app.overlay import run_events
+    overlay.panel.orderFrontRegardless()
+    _click(overlay.toggle_views[0])
+    run_events(until=lambda: overlay.vision_on, timeout=3)
+    assert overlay.vision_on
+
+
+def test_a_mouse_click_on_a_move_button_reaches_the_overlay_through_the_apps_event_loop(overlay):
+    from bjds.app.overlay import run_events
+    overlay.show(OverlayState(buttons=tuple(buttons_for(MOVE))))
+    overlay.panel.orderFrontRegardless()
+    _click(overlay.button_views[1])
+    run_events(until=lambda: bool(overlay.chosen), timeout=3)
+    assert [b.action for b in overlay.chosen] == ["stand"]
