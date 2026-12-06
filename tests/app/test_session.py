@@ -476,15 +476,15 @@ def test_a_model_error_is_logged_as_an_error_not_as_a_rejected_sentence():
 
 
 # ------------------------------------------------------- Voice says the model's sentence
-def test_with_a_model_voice_waits_for_its_sentence_and_says_it():
+def test_with_a_model_voice_still_asks_at_once_without_waiting_for_its_sentence():
     turns = []
     writer, gate = slow_writer("Hit. Sixteen is weak against a ten.")
     s, _ = new_session(writer=writer, voice=lambda advice, phase, legal, token: turns.append(advice))
     deal_16_against_10(s)
-    assert turns == []
+    assert [a.action for a in turns] == ["hit"]
     gate.set()
     s.wait_for_writer()
-    assert [(a.text, a.source) for a in turns] == [("Hit. Sixteen is weak against a ten.", "llm")]
+    assert len(turns) == 1                       # the model's sentence does not start a second question
 
 
 def test_when_the_models_sentence_is_rejected_voice_still_asks_with_the_engines_move():
@@ -496,7 +496,7 @@ def test_when_the_models_sentence_is_rejected_voice_still_asks_with_the_engines_
     assert [(a.action, a.source) for a in turns] == [("hit", "template")]
 
 
-def test_voice_never_asks_about_advice_that_changed_while_the_model_was_writing():
+def test_voice_asks_once_per_new_advice_while_the_model_is_still_writing():
     turns = []
     writer, gate = slow_writer("Hit. Sixteen is weak against a ten.")
     s, _ = new_session(writer=writer, voice=lambda advice, phase, legal, token: turns.append(advice))
@@ -504,4 +504,26 @@ def test_voice_never_asks_about_advice_that_changed_while_the_model_was_writing(
     s.step(reading("player_turn", "19", "10"))          # new advice: stand
     gate.set()
     s.wait_for_writer()
-    assert [a.action for a in turns] == ["stand"]
+    assert [a.action for a in turns] == ["hit", "stand"]
+
+
+# ------------------------------------------------------- the count in the advice sentence
+def test_the_advice_sentence_gives_the_true_count_as_the_overlay_shows_it():
+    s, _ = new_session()
+    state = deal_16_against_10(s)                     # running -1, 8 decks: the Engine's floor is -1
+    assert state.true_count == "-0.12"
+    assert "true count is -0.12" in state.advice.text and "count is -1" not in state.advice.text
+
+
+def test_the_bet_sentence_gives_the_true_count_as_the_overlay_shows_it():
+    s, _ = new_session()
+    state = s.step(reading("betting"))
+    assert "true count is 0.00" in state.advice.text.lower()
+
+
+def test_the_model_is_given_the_true_count_as_the_overlay_shows_it():
+    prompts = []
+    s, _ = new_session(writer=lambda prompt: prompts.append(prompt) or "Hit with 16 against a 10.")
+    deal_16_against_10(s)
+    s.wait_for_writer()
+    assert prompts and "true count is -0.12" in prompts[-1] and "count is -1" not in prompts[-1]
