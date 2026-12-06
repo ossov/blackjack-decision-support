@@ -22,6 +22,7 @@ from .sim_hints import fetch_state, with_sim_hints
 ROOT = Path(__file__).resolve().parents[2]
 ENGINE_CONFIG = ROOT / "config" / "engine.example.json"
 SIM_URL = "http://127.0.0.1:8765"
+DEFAULT_LLM = "llama3.2:3b"                # the proposal's model, served locally by Ollama
 
 
 @dataclass
@@ -67,7 +68,9 @@ def parse_args(argv=None) -> Options:
     p.add_argument("--no-voice", action="store_true", help="buttons and keys only: no spoken advice, no listening")
     p.add_argument("--autoplay", action="store_true",
                    help="simulator only: take the recommended choice each time (for testing)")
-    p.add_argument("--llm", metavar="MODEL", help="local Ollama model for the advice sentence, e.g. qwen2.5:1.5b")
+    p.add_argument("--llm", metavar="MODEL", default=DEFAULT_LLM,
+                   help="local Ollama model that words the advice (default %(default)s)")
+    p.add_argument("--no-llm", action="store_true", help="template sentences only, no language model")
     p.add_argument("--fps", type=float, default=5, help="table readings per second")
     p.add_argument("--select", action="store_true", help="pick the table's video area again")
     p.add_argument("--piper-model", type=Path, default=default_piper_model(ROOT),
@@ -79,7 +82,7 @@ def parse_args(argv=None) -> Options:
         p.error("--autoplay is for the simulator only: on a real table the player makes every move")
     log = a.log or ROOT / "logs" / f"app-{datetime.now():%Y%m%d-%H%M%S}.jsonl"
     return Options(sim_url=None if a.real else a.sim, real=a.real, voice=not a.no_voice, autoplay=a.autoplay,
-                   llm=a.llm, fps=a.fps, select=a.select,
+                   llm=None if a.no_llm else a.llm, fps=a.fps, select=a.select,
                    piper_model=a.piper_model, whisper_model=a.whisper_model, log=log)
 
 

@@ -116,6 +116,7 @@ class Session:
         self._sim_state: dict | None = None      # simulator only: is it ready for the player's choice?
         self._pending: tuple | None = None        # (action, source, amount, token) waiting for it
         self._voiced = False                      # Voice is asking about the current advice
+        self._writer_thread: threading.Thread | None = None
 
     # ---------------------------------------------------------------- readings
     def step(self, reading: dict, since: float | None = None, sim_state: dict | None = None) -> OverlayState:
@@ -136,9 +137,11 @@ class Session:
                 self._token += 1
                 fresh = {"advice": None, "buttons": (), "message": None, "listening": False}
                 if rec is not None:
-                    advice = explain(rec, self.writer)
+                    advice = explain(rec)                 # the template at once; the model's wording follows
                     self.engine.log.write("app_advice", round=out.round, token=self._token,
                                           **advice.to_dict())
+                    if self.writer is not None:
+                        self._ask_writer(rec, out.round, self._token)
                     fresh.update(advice=advice, buttons=tuple(buttons_for(rec)))
                 if out.stage == "betting" and rec is not None:
                     fresh["choice"] = None
@@ -176,6 +179,27 @@ class Session:
             self.voice(self.state.advice, phase, frozenset(rec["legal_moves"]), token)
         self.stats.add((time.perf_counter() - start) * 1000)
         return self.state
+
+    def _ask_writer(self, rec: dict, round_no, token: int) -> None:
+        """The local model words the advice on its own thread, so the overlay never waits for it.
+        Its sentence replaces the template only if it passes the move check (advice.explain) and the
+        advice has not changed in the meantime."""
+        def work():
+            start = time.perf_counter()
+            advice = explain(rec, self.writer)
+            ms = round((time.perf_counter() - start) * 1000, 1)
+            with self._lock:
+                if advice.source != "llm":
+                    self.engine.log.write("app_advice_model_rejected", round=round_no, token=token, ms=ms)
+                elif token == self._token:
+                    self.state = replace(self.state, advice=advice)
+                    self.engine.log.write("app_advice", round=round_no, token=token, ms=ms, **advice.to_dict())
+        self._writer_thread = threading.Thread(target=work, daemon=True)
+        self._writer_thread.start()
+
+    def wait_for_writer(self, timeout: float = 10) -> None:
+        if self._writer_thread is not None:
+            self._writer_thread.join(timeout)
 
     # ----------------------------------------------------------------- choices
     def choose(self, action: str, source: str = "button", amount: float | None = None,

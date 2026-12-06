@@ -11,7 +11,7 @@ FRAME = Path(__file__).resolve().parents[1] / "fixtures" / "recognise" / "seed3_
 def test_one_command_starts_recognition_engine_overlay_and_voice_but_never_the_simulator():
     opts = parse_args([])
     assert opts.sim_url == "http://127.0.0.1:8765" and not opts.real
-    assert opts.voice and opts.llm is None
+    assert opts.voice and opts.llm == "llama3.2:3b"       # the local model words the advice by default
     assert not hasattr(opts, "start_sim")              # the simulator is started on its own
 
 

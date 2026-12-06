@@ -104,7 +104,7 @@ class OllamaWriter:
         self.model, self.url, self.timeout = model, url.rstrip("/"), timeout
 
     def __call__(self, prompt: str) -> str:
-        body = json.dumps({"model": self.model, "prompt": prompt, "stream": False, "think": False,
+        body = json.dumps({"model": self.model, "prompt": prompt, "stream": False, "think": False, "keep_alive": "30m",
                            "options": {"temperature": 0.3, "num_predict": 40}}).encode()
         req = urllib.request.Request(f"{self.url}/api/generate", data=body,
                                      headers={"Content-Type": "application/json"})

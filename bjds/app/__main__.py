@@ -72,11 +72,18 @@ def make_writer(model: str | None):
         return None
     from .advice import OllamaWriter
     writer = OllamaWriter(model)
-    if writer.available():
-        print(f"Advice sentences by the local model {model} (checked against the Engine's move).")
-        return writer
-    print(f"The local model {model} is not available in Ollama: using the template sentences.")
-    return None
+    if not writer.available():
+        print(f"The local model {model} is not in Ollama (ollama pull {model}): using the template sentences.")
+        return None
+    print(f"Loading the local model {model}...")
+    try:
+        OllamaWriter(model, timeout=60)("Reply with the word OK.")      # loaded now, not on the first turn
+    except Exception as error:
+        print(f"The local model did not answer ({error}): using the template sentences.")
+        return None
+    print(f"Advice sentences by the local model {model} (checked against the Engine's move; "
+          "the template shows until its sentence arrives).")
+    return writer
 
 
 def main(argv=None) -> None:
