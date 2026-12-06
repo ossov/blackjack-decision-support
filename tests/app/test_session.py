@@ -399,3 +399,50 @@ def test_another_seats_turn_gets_no_advice_once_you_have_picked_your_seat():
 def test_the_overlay_shows_how_many_cards_have_been_played_this_shoe():
     s, _ = new_session()
     assert deal_16_against_10(s).cards_played == 3          # your 10 and 6, the dealer's 10
+
+
+# ------------------------------------------------------- the language model's sentence
+def slow_writer(sentence):
+    gate = __import__("threading").Event()
+
+    def writer(prompt):
+        gate.wait(5)
+        return sentence
+    return writer, gate
+
+
+def test_the_template_shows_at_once_and_the_models_sentence_replaces_it_when_it_arrives():
+    writer, gate = slow_writer("Hit. Sixteen is weak against a ten.")
+    s, _ = new_session(writer=writer)
+    state = deal_16_against_10(s)
+    assert state.advice.action == "hit" and state.advice.source == "template"
+    gate.set()
+    s.wait_for_writer()
+    state = s.step(reading("player_turn", "16", "10"))
+    assert state.advice.source == "llm" and state.advice.text == "Hit. Sixteen is weak against a ten."
+
+
+def test_a_model_sentence_that_arrives_after_the_advice_changed_is_dropped():
+    writer, gate = slow_writer("Hit. Sixteen is weak against a ten.")
+    s, _ = new_session(writer=writer)
+    deal_16_against_10(s)
+    s.step(reading("player_turn", "19", "10"))          # new advice: stand
+    gate.set()
+    s.wait_for_writer()
+    assert s.step(reading("player_turn", "19", "10")).advice.action == "stand"
+    assert s.state.advice.text.startswith("Stand")
+
+
+def test_a_model_sentence_that_names_another_move_is_never_shown():
+    s, _ = new_session(writer=lambda prompt: "Stand. Sixteen is too risky to hit.")
+    deal_16_against_10(s)
+    s.wait_for_writer()
+    assert s.step(reading("player_turn", "16", "10")).advice.source == "template"
+
+
+def test_the_models_sentence_and_its_time_go_in_the_session_log():
+    s, _ = new_session(writer=lambda prompt: "Hit. Sixteen is weak against a ten.")
+    deal_16_against_10(s)
+    s.wait_for_writer()
+    worded = [e for e in s.engine.log.events if e["event"] == "app_advice" and e["source"] == "llm"]
+    assert worded and worded[-1]["action"] == "hit" and worded[-1]["ms"] >= 0

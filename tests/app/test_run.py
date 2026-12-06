@@ -128,3 +128,8 @@ def test_the_pipeline_keeps_the_bubbles_it_read_for_the_vision_view():
 def test_the_app_asks_for_your_seat_at_launch_but_autoplay_keeps_the_configured_seat():
     assert build_session(parse_args([])).seat is None
     assert build_session(parse_args(["--autoplay"])).seat == 4
+
+
+def test_the_advice_is_worded_by_the_proposals_local_model_unless_switched_off():
+    assert parse_args([]).llm == "llama3.2:3b"
+    assert parse_args(["--no-llm"]).llm is None
