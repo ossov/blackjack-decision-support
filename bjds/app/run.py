@@ -37,6 +37,7 @@ class Options:
     piper_model: Path | None
     whisper_model: str | None
     log: Path
+    visible: bool = False                 # screenshots and recordings see the overlay
 
 
 def default_piper_model(root: Path) -> Path | None:
@@ -71,6 +72,8 @@ def parse_args(argv=None) -> Options:
     p.add_argument("--llm", metavar="MODEL", default=DEFAULT_LLM,
                    help="local Ollama model that words the advice (default %(default)s)")
     p.add_argument("--no-llm", action="store_true", help="template sentences only, no language model")
+    p.add_argument("--visible", action="store_true",
+                   help="let screenshots and recordings (OBS) see the overlay; Recognition masks it out")
     p.add_argument("--fps", type=float, default=5, help="table readings per second")
     p.add_argument("--select", action="store_true", help="pick the table's video area again")
     p.add_argument("--piper-model", type=Path, default=default_piper_model(ROOT),
@@ -83,7 +86,7 @@ def parse_args(argv=None) -> Options:
     log = a.log or ROOT / "logs" / f"app-{datetime.now():%Y%m%d-%H%M%S}.jsonl"
     return Options(sim_url=None if a.real else a.sim, real=a.real, voice=not a.no_voice, autoplay=a.autoplay,
                    llm=None if a.no_llm else a.llm, fps=a.fps, select=a.select,
-                   piper_model=a.piper_model, whisper_model=a.whisper_model, log=log)
+                   piper_model=a.piper_model, whisper_model=a.whisper_model, log=log, visible=a.visible)
 
 
 def build_session(opts: Options, send: Callable[[dict], object] | None = None,

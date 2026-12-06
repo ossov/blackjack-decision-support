@@ -9,7 +9,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from bjds.recognise.capture import frame_to_stage
+import numpy as np
+
+from bjds.recognise.capture import PAD_GREY, frame_to_stage
 from bjds.recognise.layout import Layout
 
 MARGIN = 6           # points between a panel and the nearest thing it must not cover
@@ -79,3 +81,20 @@ def overlay_frames(region: dict, layout: Layout) -> OverlayFrames:
     hud = Rect(left + CORNER_INSET, top + CORNER_INSET, width, height)
     buttons = Rect(right - CORNER_INSET - width, top + CORNER_INSET, width, height)
     return OverlayFrames(hud, buttons, Rect(left, top, region["width"], region["height"]))
+
+
+def hide_overlay(stage: np.ndarray, rects: list[Rect], area: dict) -> np.ndarray:
+    """With --visible the overlay is in the screen capture too: paint where it is (screen points)
+    plain grey, a colour no bubble has, so Recognition never reads the overlay. The capture may be
+    at Retina scale (2 pixels a point)."""
+    out = stage.copy()
+    h, w = out.shape[:2]
+    scale = w / area["width"]
+    for r in rects:
+        x0 = max(0, int(round((r.left - area["left"]) * scale)))
+        y0 = max(0, int(round((r.top - area["top"]) * scale)))
+        x1 = min(w, int(round((r.right - area["left"]) * scale)))
+        y1 = min(h, int(round((r.bottom - area["top"]) * scale)))
+        if x0 < x1 and y0 < y1:
+            out[y0:y1, x0:x1] = PAD_GREY
+    return out

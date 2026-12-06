@@ -6,6 +6,7 @@ The simulator is started on its own, first, in another terminal.
     python -m bjds.app --no-voice                  # buttons and keys only
     python -m bjds.app --llm qwen2.5:1.5b          # a local model words the advice
     python -m bjds.app --real                      # real table: advice only, nothing is ever sent
+    python -m bjds.app --visible                   # screenshots and OBS see the overlay (masked from Recognition)
 
 In the simulator the App reads the table wherever its page is; on a real table the first run asks
 you to drag a box around the video area (config/capture.json). macOS asks once for Screen
@@ -121,7 +122,7 @@ def main(argv=None) -> None:
 
     from AppKit import NSApplication, NSApplicationActivationPolicyAccessory
     from .overlay import Overlay, run_events
-    from .placement import overlay_frames
+    from .placement import hide_overlay, overlay_frames
 
     send = restart_table = None
     if opts.sim_url:
@@ -152,7 +153,7 @@ def main(argv=None) -> None:
             overlay.show_soon(session.restart())
         threading.Thread(target=work, daemon=True).start()
 
-    overlay = Overlay(overlay_frames(region, layout), on_choice=chosen, on_restart=restart)
+    overlay = Overlay(overlay_frames(region, layout), on_choice=chosen, on_restart=restart, visible=opts.visible)
     stop = threading.Event()
 
     def loop():
@@ -173,6 +174,8 @@ def main(argv=None) -> None:
                     session.engine.log.write("app_capture_area", **area)
             captured = time.perf_counter()
             stage = grabber.grab()
+            if opts.visible:                               # the overlay is in the capture: mask it out
+                stage = hide_overlay(stage, overlay.capture_rects(), area)
             reading, state = pipe.reading(stage)
             overlay.show_soon(session.step(reading, since=captured, sim_state=state))
             if overlay.vision_on:                          # the live computer vision, drawn on the table

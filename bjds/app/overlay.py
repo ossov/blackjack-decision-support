@@ -25,7 +25,7 @@ from AppKit import (NSApplication, NSAttributedString, NSBackingStoreBuffered, N
                     NSFontAttributeName, NSForegroundColorAttributeName, NSMakeRect, NSPanel, NSScreen,
                     NSStatusWindowLevel, NSTextAlignmentCenter, NSTextField, NSView, NSWindow,
                     NSWindowCollectionBehaviorCanJoinAllSpaces, NSWindowCollectionBehaviorFullScreenAuxiliary,
-                    NSWindowSharingNone, NSWindowStyleMaskBorderless, NSWindowStyleMaskNonactivatingPanel)
+                    NSWindowSharingNone, NSWindowSharingReadOnly, NSWindowStyleMaskBorderless, NSWindowStyleMaskNonactivatingPanel)
 from Foundation import NSDate, NSDefaultRunLoopMode, NSObject
 from PyObjCTools import AppHelper
 
@@ -68,12 +68,12 @@ def _cocoa_rect(r: Rect, screen_height: float):
     return NSMakeRect(r.left, screen_height - r.top - r.height, r.width, r.height)
 
 
-def _style(window, ignores_mouse: bool) -> None:
+def _style(window, ignores_mouse: bool, capturable: bool = False) -> None:
     window.setOpaque_(False)
     window.setBackgroundColor_(NSColor.clearColor())
-    window.setHasShadow_(True)
+    window.setHasShadow_(not capturable)          # a shadow would reach past the area masked from Recognition
     window.setLevel_(NSStatusWindowLevel)
-    window.setSharingType_(NSWindowSharingNone)            # never in a screen capture
+    window.setSharingType_(NSWindowSharingReadOnly if capturable else NSWindowSharingNone)   # --visible only
     window.setIgnoresMouseEvents_(ignores_mouse)
     window.setCollectionBehavior_(NSWindowCollectionBehaviorCanJoinAllSpaces
                                   | NSWindowCollectionBehaviorFullScreenAuxiliary)
@@ -151,7 +151,10 @@ class Overlay:
     STATS = ("Running", "True", "Cards")
 
     def __init__(self, frames: OverlayFrames, on_choice: Callable[[Button], None],
-                 screen_height: float | None = None, on_restart: Callable[[], None] | None = None):
+                 screen_height: float | None = None, on_restart: Callable[[], None] | None = None,
+                 visible: bool = False):
+        """visible: screenshots and recordings see the card and the button panel (the App then masks
+        them out of what Recognition reads); the vision boxes are never captured."""
         NSApplication.sharedApplication()
         self.frames = frames
         self.on_choice = on_choice
@@ -164,7 +167,9 @@ class Overlay:
         # ---- the information card
         self.hud = NSWindow.alloc().initWithContentRect_styleMask_backing_defer_(
             NSMakeRect(0, 0, CARD_W, 200), NSWindowStyleMaskBorderless, NSBackingStoreBuffered, False)
-        _style(self.hud, ignores_mouse=True)
+        self.visible = visible
+        self._rects: dict[str, Rect] = {}
+        _style(self.hud, ignores_mouse=True, capturable=visible)
         self.card = _layer_view((0.06, 0.07, 0.09), 0.88, 14)
         self.hud.setContentView_(self.card)
         self.stat_names, self.stat_values = {}, {}
@@ -193,7 +198,7 @@ class Overlay:
         self.panel = _KeyPanel.alloc().initWithContentRect_styleMask_backing_defer_(
             NSMakeRect(0, 0, PANEL_W, 100), NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel,
             NSBackingStoreBuffered, False)
-        _style(self.panel, ignores_mouse=False)
+        _style(self.panel, ignores_mouse=False, capturable=visible)
         self.panel.setFloatingPanel_(True)
         self.panel.setBecomesKeyOnlyIfNeeded_(False)
         self.panel.on_key = self.key
@@ -280,6 +285,11 @@ class Overlay:
         self._rebuild_buttons(self.buttons)
 
     # ----------------------------------------------------------- inspection
+    def capture_rects(self) -> list[Rect]:
+        """Where the card and the button panel are now (screen points, top-left), for masking them
+        out of the capture with --visible. Kept as plain values, so the frame loop can read them."""
+        return [r for r in (self._rects.get("hud"), self._rects.get("panel")) if r is not None]
+
     def box_labels(self) -> list[str]:
         return [b.label for b in self._boxes]
 
@@ -437,8 +447,8 @@ class Overlay:
             if h:
                 rows.append((f, h))
         height = PAD + sum(h for _, h in rows) + GAP * (len(rows) - 1) + PAD
-        self.hud.setFrame_display_(_cocoa_rect(Rect(self.frames.hud.left, self.frames.hud.top, w, height),
-                                               self.screen_height), True)
+        self._rects["hud"] = Rect(self.frames.hud.left, self.frames.hud.top, w, height)
+        self.hud.setFrame_display_(_cocoa_rect(self._rects["hud"], self.screen_height), True)
         self.card.setFrame_(NSMakeRect(0, 0, w, height))
         y = height - PAD                              # Cocoa: y grows upwards
         self.pill.setHidden_(not self.move_text())
@@ -514,8 +524,8 @@ class Overlay:
         rows = 1 if seat_row else len(buttons)
         height = PAD + rows * (BUTTON_H + GAP) + 2 * TOGGLE_H + GAP + PAD + extra
         seat_w = (w - 2 * PAD - (len(buttons) - 1) * 6) / max(1, len(buttons))
-        self.panel.setFrame_display_(_cocoa_rect(Rect(r.left + r.width - w, r.top, w, height),
-                                                 self.screen_height), True)
+        self._rects["panel"] = Rect(r.left + r.width - w, r.top, w, height)
+        self.panel.setFrame_display_(_cocoa_rect(self._rects["panel"], self.screen_height), True)
         self.panel_view.setFrame_(NSMakeRect(0, 0, w, height))
         for i, b in enumerate(buttons):
             title = b.key if seat_row else f"{b.label}   {b.key}"
