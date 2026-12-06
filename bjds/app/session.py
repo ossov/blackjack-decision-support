@@ -8,6 +8,7 @@ On a real table nothing is ever sent: the player acts and the Engine checks the 
 """
 from __future__ import annotations
 
+import re
 import statistics
 import threading
 import time
@@ -50,6 +51,18 @@ def two_places(true_count: float) -> str:
     The Engine's decisions still use its own whole-number rounding."""
     value = round(true_count, 2)
     return "0.00" if value == 0 else f"{value:+.2f}"
+
+
+_COUNT = re.compile(r"\b(count is) [+-]?\d+(?:\.\d+)?", re.IGNORECASE)
+
+
+def with_shown_count(rec: dict, true_count: float) -> dict:
+    """The Engine's reason gives the true count rounded down ("count is -1"), which is what its
+    strategy tables compare against. The sentence the player reads gives it as the overlay shows it
+    ("true count is -0.12"), so the two never disagree."""
+    reason = _COUNT.sub(lambda m: ("True" if m.group(1)[0] == "C" else "true") + f" count is {two_places(true_count)}",
+                        rec["reason"])
+    return {**rec, "reason": reason}
 
 
 def choice_label(action: str, amount: float | None = None) -> str:
@@ -137,7 +150,8 @@ class Session:
                 self._token += 1
                 fresh = {"advice": None, "buttons": (), "message": None, "listening": False}
                 if rec is not None:
-                    advice = explain(rec)                 # the template at once; the model's wording follows
+                    shown = with_shown_count(rec, out.true_count)
+                    advice = explain(shown)               # the template at once; the model's wording follows
                     self.engine.log.write("app_advice", round=out.round, token=self._token,
                                           **advice.to_dict())
                     fresh.update(advice=advice, buttons=tuple(buttons_for(rec)))
@@ -159,10 +173,9 @@ class Session:
             start_voice = (new and rec is not None and rec["kind"] in ("move", "insurance")
                            and self.voice and not self.autoplay)
             phase = None if rec is None else ("turn" if rec["kind"] == "move" else "insurance")
-            model = new and rec is not None and rec["kind"] in MODEL_KINDS and self.writer is not None
-            if model:       # the model words it on its own thread; Voice then says its sentence
-                self._ask_writer(rec, out.round, token, phase if start_voice else None)
-            elif start_voice:
+            if new and rec is not None and rec["kind"] in MODEL_KINDS and self.writer is not None:
+                self._ask_writer(with_shown_count(rec, out.true_count), out.round, token, None)   # overlay only
+            if start_voice:
                 self.state = replace(self.state, listening=True)
         pending = self._pending
         if pending is not None and (pending[3] != self._token or self._ready(pending[0])):
@@ -176,7 +189,7 @@ class Session:
             self.voice.stop()       # the question being asked is out of date: stop asking it
         if new:
             self._voiced = bool(start_voice)
-        if start_voice and not model:
+        if start_voice:                 # Voice says just the move, at once: it does not wait for the model
             self.voice(self.state.advice, phase, frozenset(rec["legal_moves"]), token)
         self.stats.add((time.perf_counter() - start) * 1000)
         return self.state

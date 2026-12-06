@@ -217,8 +217,5 @@ SPOKEN = {"hit": "Hit.", "stand": "Stand.", "double": "Double.", "split": "Split
 
 
 def spoken_words(advice: Advice) -> str:
-    """What Voice says: the model's sentence when the model worded the advice (it passed the move
-    check), otherwise the move only."""
-    if advice.source == "llm":
-        return advice.text
+    """What Voice says: the move only ("Stand."). The overlay shows the full sentence."""
     return SPOKEN.get(advice.action, advice.text)
