@@ -134,15 +134,35 @@ def clean_sentence(raw: str) -> str:
 
 def prompt_for(rec: dict) -> str:
     action = _action(rec)
-    detail = _money(rec["amount"]) if rec["kind"] == "bet" else action
     if rec["kind"] == "insurance":
-        detail = ("yes, take insurance" if action == "yes" else "no, do not take insurance") + \
-                 " (insurance is a side bet offered when the dealer shows an ace; say the word insurance)"
+        return _insurance_prompt(rec, action)
+    detail = _money(rec["amount"]) if rec["kind"] == "bet" else action
     return ("You explain blackjack advice to a player in one short spoken sentence (under 20 words). "
             f"The decision is already made: {detail}. Its reason: \"{rec['reason']}\". "
             f"Start the sentence with the word \"{action.capitalize()}\". "
             "Use only the facts in the reason, with no other numbers, and say the hand as written. "
             "Do not suggest or mention any other move, and do not promise the player will win. "
+            "Reply with the sentence only.")
+
+
+INSURANCE_EXAMPLES = {
+    "no": "No insurance, the count is below +3, so the side bet does not pay.",
+    "yes": "Yes, take insurance, the count is at +3 or more, so the side bet pays.",
+}
+
+
+def _insurance_prompt(rec: dict, action: str) -> str:
+    """An insurance reason has no hand in it, and asked to "say the hand" the model invented the
+    player's cards (5 of 24 sentences passed the check). This prompt says what insurance is, forbids
+    the cards and shows one example: 24 of 24 passed."""
+    decision = "take insurance" if action == "yes" else "do not take insurance"
+    return ("You explain blackjack advice to a player in one short spoken sentence (under 20 words). "
+            "The dealer shows an ace and offers insurance, a side bet that pays if the dealer has blackjack. "
+            f"The decision is already made: {decision}. Its reason: \"{rec['reason']}\". "
+            f"Start the sentence with the word \"{action.capitalize()}\" and say the word insurance. "
+            "Give the count and the +3 rule from the reason. Do not mention the player's cards, hand or total, "
+            "use no other numbers, and do not mention any other move. "
+            f"Write it like this example, with the real count: \"{INSURANCE_EXAMPLES[action]}\" "
             "Reply with the sentence only.")
 
 
