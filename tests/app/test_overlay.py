@@ -170,3 +170,14 @@ def test_a_mouse_click_on_a_move_button_reaches_the_overlay_through_the_apps_eve
     _click(overlay.button_views[1])
     run_events(until=lambda: bool(overlay.chosen), timeout=3)
     assert [b.action for b in overlay.chosen] == ["stand"]
+
+
+# ------------------------------------------------------------------ your seat
+def test_the_seat_buttons_sit_in_one_row_inside_the_panel_and_number_keys_pick_them(overlay):
+    from bjds.app.controls import seat_buttons
+    overlay.show(OverlayState(buttons=tuple(seat_buttons())))
+    frames = [v.frame() for v in overlay.button_views]
+    assert len(frames) == 7 and len({f.origin.y for f in frames}) == 1
+    assert max(f.origin.x + f.size.width for f in frames) <= overlay.panel_view.frame().size.width
+    overlay.key("3")
+    assert overlay.chosen[-1].action == "seat" and overlay.chosen[-1].amount == 3

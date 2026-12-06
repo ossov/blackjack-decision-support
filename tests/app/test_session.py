@@ -345,3 +345,51 @@ def test_the_overlay_shows_the_true_count_to_two_decimal_places():
     s, _ = new_session()
     assert deal_16_against_10(s).true_count == "-0.12"
     assert s.step(reading("betting")).true_count == "-0.12"
+
+
+# ------------------------------------------------------------------ your seat
+def seat_session():
+    engine = Engine(EngineSettings(player_seat=SEAT, log_readings=False))
+    sent = []
+    return Session(engine, send=sent.append, ask_seat=True), sent
+
+
+def reading_at(seat, stage, hand=None, dealer=None, active=True):
+    hid = f"seat{seat}"
+    return {"stage": stage, "hands": [{"hand_id": hid, "seat": seat, "bubble": hand}] if hand else [],
+            "dealer": {"bubble": dealer} if dealer else None, "active_hand": hid if hand and active else None}
+
+
+def test_at_launch_the_app_asks_which_seat_you_are_at_with_buttons_1_to_7():
+    s, _ = seat_session()
+    state = s.step(reading("betting"))
+    assert [(b.action, b.key, b.label) for b in state.buttons] == [("seat", str(n), f"Seat {n}") for n in range(1, 8)]
+    assert state.advice is None and "seat" in state.message.lower()
+
+
+def test_there_is_no_advice_until_you_pick_your_seat():
+    s, _ = seat_session()
+    state = deal_16_against_10(s)
+    assert state.advice is None and all(b.action == "seat" for b in state.buttons)
+
+
+def test_after_you_pick_a_seat_the_advice_and_moves_are_for_that_seat():
+    s, sent = seat_session()
+    s.step(reading_at(2, "betting"))
+    s.choose("seat", amount=2)
+    assert s.engine.player_seat == 2 and s.state.buttons == () and s.state.history[-1].endswith("Seat 2")
+    s.step(reading_at(2, "betting"))
+    s.step(reading_at(2, "dealing", "10", "10", active=False))
+    state = s.step(reading_at(2, "player_turn", "16", "10"))
+    assert state.advice.action == "hit"
+    s.choose("hit")
+    assert sent[-1] == {"type": "move", "seat": 2, "hand_id": "seat2", "move": "hit"}
+
+
+def test_another_seats_turn_gets_no_advice_once_you_have_picked_your_seat():
+    s, _ = seat_session()
+    s.step(reading_at(2, "betting"))
+    s.choose("seat", amount=2)
+    s.step(reading_at(4, "betting"))
+    s.step(reading_at(4, "dealing", "10", "10", active=False))
+    assert s.step(reading_at(4, "player_turn", "16", "10")).advice is None

@@ -123,3 +123,8 @@ def test_the_pipeline_keeps_the_bubbles_it_read_for_the_vision_view():
     pipe.reader = Reader()
     pipe.reading(np.zeros((1080, 1920, 3), np.uint8))
     assert pipe.bubbles == [bubble]
+
+
+def test_the_app_asks_for_your_seat_at_launch_but_autoplay_keeps_the_configured_seat():
+    assert build_session(parse_args([])).seat is None
+    assert build_session(parse_args(["--autoplay"])).seat == 4
