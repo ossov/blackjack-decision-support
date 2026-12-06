@@ -201,3 +201,70 @@ def test_a_model_sentence_keeps_the_move_alone_in_the_big_bar_and_shows_the_whol
 def test_a_model_insurance_sentence_shows_the_answer_in_the_big_bar(overlay):
     overlay.show(OverlayState(advice=Advice("no", "No, the count of -1 is too low for insurance.", "llm")))
     assert overlay.move_text() == "NO INSURANCE"
+
+
+# ------------------------------------------------- --visible: the overlay can be captured
+def test_with_visible_the_card_and_buttons_can_be_captured_but_the_vision_boxes_never_are():
+    ov = Overlay(FRAMES, on_choice=lambda b: None, screen_height=1080, visible=True)
+    try:
+        assert ov.hud.sharingType() != AppKit.NSWindowSharingNone
+        assert ov.panel.sharingType() != AppKit.NSWindowSharingNone
+        assert ov.vision.sharingType() == AppKit.NSWindowSharingNone
+    finally:
+        ov.close()
+
+
+def test_the_overlay_says_where_its_card_and_panel_are_in_screen_points(overlay):
+    overlay.show(OverlayState(buttons=tuple(buttons_for(MOVE)), history=("17:58:09  Hit  (voice)",)))
+    card, panel = overlay.capture_rects()
+    for rect, window in ((card, overlay.hud), (panel, overlay.panel)):
+        f = window.frame()
+        assert (rect.left, rect.width, rect.height) == (f.origin.x, f.size.width, f.size.height)
+        assert rect.top == 1080 - f.origin.y - f.size.height                 # top-left, like the capture
+
+
+def test_recognition_reads_the_same_bubbles_with_the_visible_overlay_on_the_table_once_it_is_masked():
+    """Paint the real overlay (card with advice and cards, button panel with history) onto saved
+    simulator frames where the App places it, then mask it: every bubble must read as on the clean frame."""
+    import cv2
+    from bjds.app.placement import hide_overlay, overlay_frames
+    from bjds.recognise.bubbles import BubbleReader
+    from bjds.recognise.capture import stage_to_frame
+    from bjds.recognise.layout import Layout
+    fixtures = Path(__file__).resolve().parents[1] / "fixtures" / "recognise"
+    layout = Layout.load()
+    area = {"left": 0, "top": 0, "width": 1920, "height": 1080}
+    ov = Overlay(overlay_frames(area, layout), on_choice=lambda b: None, screen_height=1080, visible=True)
+    try:
+        ov.show(OverlayState(running_count=-3, true_count="-0.62", cards_played=40, buttons=tuple(buttons_for(MOVE)),
+                             advice=Advice("stand", "Stand with 16 against a dealer's 10, your count is +1.", "llm"),
+                             player_hands=((("T", "6"), "16"),), dealer_cards=("T",),
+                             history=("17:58:01  Seat 4", "17:58:09  Hit  (voice)", "17:58:20  Stand  (button)")))
+        reader = BubbleReader(layout)
+        seen = lambda frame: sorted((b.seat, b.hand, b.kind, b.text) for b in reader.read(stage_to_frame(frame)))  # noqa: E731
+        for image in sorted(fixtures.glob("*.jpg")):
+            clean = cv2.imread(str(image))
+            covered = _paint_overlay(clean, ov)
+            assert seen(hide_overlay(covered, ov.capture_rects(), area)) == seen(clean), image.name
+    finally:
+        ov.close()
+
+
+def _paint_overlay(frame, ov):
+    """The frame as a screen capture would show it with the overlay on top (1 pixel per point)."""
+    import cv2
+    import numpy as np
+    out = frame.copy()
+    for view, rect in zip((ov.card, ov.panel_view), ov.capture_rects()):
+        rep = view.bitmapImageRepForCachingDisplayInRect_(view.bounds())
+        view.cacheDisplayInRect_toBitmapImageRep_(view.bounds(), rep)
+        w, h = int(rep.pixelsWide()), int(rep.pixelsHigh())
+        rgba = np.frombuffer(rep.bitmapData().tobytes(), np.uint8)[: h * rep.bytesPerRow()]
+        rgba = rgba.reshape(h, rep.bytesPerRow())[:, : w * 4].reshape(h, w, 4).astype(float)
+        rgba = cv2.resize(rgba, (int(rect.width), int(rect.height)))     # backing pixels -> points
+        x, y = int(rect.left), int(rect.top)
+        region = out[y:y + rgba.shape[0], x:x + rgba.shape[1]].astype(float)
+        alpha = rgba[..., 3:4] / 255                                    # premultiplied RGBA over the BGR frame
+        blended = region * (1 - alpha) + rgba[..., [2, 1, 0]]
+        out[y:y + rgba.shape[0], x:x + rgba.shape[1]] = np.clip(blended, 0, 255).astype(np.uint8)
+    return out

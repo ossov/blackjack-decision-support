@@ -40,3 +40,25 @@ def test_a_small_capture_area_still_keeps_the_panels_clear():
     for x, y in read_points(small, layout):
         assert not inside(frames.hud, x, y) and not inside(frames.buttons, x, y)
     assert frames.hud.width >= 200 and frames.buttons.width >= 200
+
+
+# ------------------------------------------------- --visible: the overlay can be captured
+import numpy as np                                                   # noqa: E402
+
+from bjds.app.placement import Rect, hide_overlay                     # noqa: E402
+from bjds.recognise.capture import PAD_GREY                           # noqa: E402
+
+AREA = {"left": 100, "top": 50, "width": 960, "height": 540}
+
+
+def test_the_overlays_area_is_painted_neutral_grey_in_the_captured_picture_at_retina_scale():
+    stage = np.zeros((1080, 1920, 3), np.uint8)                       # a Retina capture: 2 pixels a point
+    out = hide_overlay(stage, [Rect(110, 60, 100, 50)], AREA)
+    assert (out[20:120, 20:220] == PAD_GREY).all()
+    assert not out[:20].any() and not out[120:].any() and not out[:, :20].any() and not out[:, 220:].any()
+
+
+def test_an_overlay_partly_outside_the_capture_is_clipped_and_one_outside_is_ignored():
+    stage = np.zeros((540, 960, 3), np.uint8)                         # 1 pixel a point
+    out = hide_overlay(stage, [Rect(1000, 500, 200, 200), Rect(5000, 5000, 10, 10)], AREA)
+    assert (out[450:, 900:] == PAD_GREY).all() and not out[:450].any()
