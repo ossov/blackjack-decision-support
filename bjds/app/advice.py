@@ -15,6 +15,12 @@ from typing import Callable
 MOVES = ("hit", "stand", "double", "split", "surrender")
 _STEMS = {"hit": r"hit", "stand": r"stand", "double": r"doubl", "split": r"split", "surrender": r"surrender"}
 _MONEY = re.compile(r"\$\s?(\d+(?:\.\d+)?)")
+_NUMBER = re.compile(r"(?<![\w.])([+-]?)(\d+(?:\.\d+)?)")
+_WORDS = {w: n for n, w in enumerate(
+    "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen "
+    "sixteen seventeen eighteen nineteen twenty".split())}
+_WORDS["twenty-one"] = 21
+_HAND = re.compile(r"(\w+) against (\w+)")
 
 Writer = Callable[[str], str]
 
@@ -54,8 +60,32 @@ def template_sentence(rec: dict) -> str:
     return f"{head} {rest}." if rest else head
 
 
+def _numbers(text: str) -> list[tuple[str, float]]:
+    """(sign, value) for every number written in digits or as a word ("eleven", "+2", "$10")."""
+    found = [(sign, float(n)) for sign, n in _NUMBER.findall(text)]
+    found += [("", float(_WORDS[w])) for w in re.findall(r"[a-z]+(?:-[a-z]+)?", text.lower()) if w in _WORDS]
+    return found
+
+
+def _facts_ok(text: str, rec: dict) -> bool:
+    """Every number in the sentence is one the Engine gave (a "+3" never passes for a "-3"), and a
+    move sentence names the hand and the dealer's card, so the model cannot invent the reason."""
+    given = _numbers(rec["reason"]) + ([("", float(rec["amount"]))] if rec.get("amount") is not None else [])
+    for sign, value in _numbers(text):
+        if not any(v == value and (not sign or not s or s == sign) for s, v in given):
+            return False
+    hand = _HAND.search(rec["reason"]) if rec["kind"] == "move" else None
+    if hand:
+        said = {v for _, v in _numbers(text)}
+        for part in hand.groups():
+            if part.isdigit() and float(part) not in said:
+                return False
+    return True
+
+
 def check_sentence(text: str, rec: dict) -> bool:
-    """True when the sentence starts with the Engine's answer and says nothing that contradicts it."""
+    """True when the sentence starts with the Engine's answer, says nothing that contradicts it and
+    uses only the Engine's facts."""
     words = re.findall(r"[a-z]+", text.lower())
     if not words:
         return False
@@ -68,7 +98,9 @@ def check_sentence(text: str, rec: dict) -> bool:
     others = [m for m in MOVES if m != action]
     if rec["kind"] == "insurance":
         others += ["no" if action == "yes" else "yes"]
-    return not any(re.search(rf"\b{_STEMS.get(o, o)}", text.lower()) for o in others)
+    if any(re.search(rf"\b{_STEMS.get(o, o)}", text.lower()) for o in others):
+        return False
+    return _facts_ok(text, rec)
 
 
 def clean_sentence(raw: str) -> str:
@@ -82,7 +114,9 @@ def prompt_for(rec: dict) -> str:
     return ("You explain blackjack advice to a player in one short spoken sentence (under 20 words). "
             f"The decision is already made: {detail}. Its reason: \"{rec['reason']}\". "
             f"Start the sentence with the word \"{action.capitalize()}\". "
-            "Do not suggest or mention any other move. Reply with the sentence only.")
+            "Use only the facts in the reason, with no other numbers, and say the hand as written. "
+            "Do not suggest or mention any other move, and do not promise the player will win. "
+            "Reply with the sentence only.")
 
 
 def explain(rec: dict, writer: Writer | None = None) -> Advice:
