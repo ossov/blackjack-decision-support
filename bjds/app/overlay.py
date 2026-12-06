@@ -147,7 +147,7 @@ class _Target(NSObject):
 
 
 class Overlay:
-    STATS = ("Running", "True", "Decks")
+    STATS = ("Running", "True", "Cards")
 
     def __init__(self, frames: OverlayFrames, on_choice: Callable[[Button], None],
                  screen_height: float | None = None, on_restart: Callable[[], None] | None = None):
@@ -315,7 +315,7 @@ class Overlay:
         self.stat_values["True"].setStringValue_(tc)
         self.stat_values["True"].setTextColor_(_ns((0.45, 0.9, 0.5) if tc.startswith("+") else
                                                    (1.0, 0.45, 0.45) if tc.startswith("-") else (1, 1, 1)))
-        self.stat_values["Decks"].setStringValue_(f"{state.decks_left:g}")
+        self.stat_values["Cards"].setStringValue_(str(state.cards_played))
         advice = state.advice
         if advice is None:
             self._move = "none"

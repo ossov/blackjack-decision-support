@@ -28,6 +28,7 @@ class OverlayState:
     running_count: int = 0
     true_count: str = "0"
     decks_left: float = 8.0
+    cards_played: int = 0                # cards counted this shoe (uncertain ones are not)
     bankroll: float = 0.0
     dealer_cards: tuple[str, ...] = ()
     player_hands: tuple[tuple[tuple[str, ...], str | None], ...] = ()   # (cards, total) per hand
@@ -145,6 +146,7 @@ class Session:
             self.state = replace(
                 self.state, **fresh, stage=out.stage, running_count=out.running_count,
                 true_count=two_places(out.true_count), decks_left=out.decks_left,
+                cards_played=self.engine.counter.cards_seen,
                 bankroll=self.engine.bankroll,
                 dealer_cards=tuple(c for c in ov["dealer"]["cards"] if c != "?"),
                 player_hands=tuple((tuple(c for c in h["cards"] if c != "?"), h["total"])
@@ -245,7 +247,8 @@ class Session:
             voiced, self._voiced = self._voiced, False
             self.state = replace(self.state, advice=None, buttons=(), choice=None, listening=False,
                                  message="Restarted: count and decks reset", running_count=0,
-                                 true_count=two_places(0), decks_left=self.engine.counter.decks_left())
+                                 true_count=two_places(0), decks_left=self.engine.counter.decks_left(),
+                                 cards_played=0)
             self._record("Restart: count and decks reset" + (", new shoe" if self.restart_table else ""))
         if voiced and hasattr(self.voice, "stop"):
             self.voice.stop()
@@ -301,7 +304,7 @@ def _cards(cards: tuple[str, ...]) -> str:
 
 def hud_lines(state: OverlayState) -> list[str]:
     """The overlay's text, top to bottom."""
-    lines = [f"Running {state.running_count:+d}   True {state.true_count}   Decks {state.decks_left:g}",
+    lines = [f"Running {state.running_count:+d}   True {state.true_count}   Cards {state.cards_played}",
              f"Bankroll ${state.bankroll:,.0f}"]
     for cards, total in state.player_hands or (((), None),):
         lines.append(f"You: {_cards(cards)}" + (f" ({total})" if total and cards else ""))
