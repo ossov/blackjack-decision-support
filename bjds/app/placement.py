@@ -36,6 +36,7 @@ class Rect:
 class OverlayFrames:
     hud: Rect
     buttons: Rect
+    table: Rect | None = None      # the whole capture area: the vision boxes are drawn over it
 
 
 def _layout_points(layout: Layout) -> list[tuple[float, float]]:
@@ -77,4 +78,4 @@ def overlay_frames(region: dict, layout: Layout) -> OverlayFrames:
     height = max(80.0, band_bottom - top - CORNER_INSET)
     hud = Rect(left + CORNER_INSET, top + CORNER_INSET, width, height)
     buttons = Rect(right - CORNER_INSET - width, top + CORNER_INSET, width, height)
-    return OverlayFrames(hud, buttons)
+    return OverlayFrames(hud, buttons, Rect(left, top, region["width"], region["height"]))

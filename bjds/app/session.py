@@ -15,7 +15,6 @@ from dataclasses import dataclass, field, replace
 from typing import Callable
 
 from bjds.engine import Engine
-from bjds.engine.strategy import format_count
 
 from .advice import Advice, Writer, explain
 from .controls import Button, buttons_for
@@ -42,6 +41,13 @@ class OverlayState:
 
 
 HISTORY_SIZE = 50
+
+
+def two_places(true_count: float) -> str:
+    """The true count as the overlay shows it: two decimal places, signed ("+1.37", "-0.12", "0.00").
+    The Engine's decisions still use its own whole-number rounding."""
+    value = round(true_count, 2)
+    return "0.00" if value == 0 else f"{value:+.2f}"
 
 
 def choice_label(action: str, amount: float | None = None) -> str:
@@ -135,7 +141,7 @@ class Session:
             ov = self.engine.overlay()
             self.state = replace(
                 self.state, **fresh, stage=out.stage, running_count=out.running_count,
-                true_count=format_count(out.true_count), decks_left=out.decks_left,
+                true_count=two_places(out.true_count), decks_left=out.decks_left,
                 bankroll=self.engine.bankroll,
                 dealer_cards=tuple(c for c in ov["dealer"]["cards"] if c != "?"),
                 player_hands=tuple((tuple(c for c in h["cards"] if c != "?"), h["total"])
@@ -232,7 +238,7 @@ class Session:
             voiced, self._voiced = self._voiced, False
             self.state = replace(self.state, advice=None, buttons=(), choice=None, listening=False,
                                  message="Restarted: count and decks reset", running_count=0,
-                                 true_count=format_count(0), decks_left=self.engine.counter.decks_left())
+                                 true_count=two_places(0), decks_left=self.engine.counter.decks_left())
             self._record("Restart: count and decks reset" + (", new shoe" if self.restart_table else ""))
         if voiced and hasattr(self.voice, "stop"):
             self.voice.stop()

@@ -118,3 +118,12 @@ class OllamaWriter:
             return self.model in names or f"{self.model}:latest" in names
         except Exception:
             return False
+
+
+SPOKEN = {"hit": "Hit.", "stand": "Stand.", "double": "Double.", "split": "Split.",
+          "yes": "Take insurance.", "no": "No insurance."}
+
+
+def spoken_words(advice: Advice) -> str:
+    """What Voice says: the move only, nothing about the count (the overlay shows the reason)."""
+    return SPOKEN.get(advice.action, advice.text)

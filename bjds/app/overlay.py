@@ -7,10 +7,10 @@ Two borderless windows that float above the browser, in the top corners of the t
 - the button panel, the only part that takes clicks: one coloured button per allowed choice,
   the advised one outlined. Once it has been clicked, the keys work too (H S D P, Y N, 1-5).
   Under them, always there: the Vision (V) and History (L) toggles and Restart (R), which
-  resets the count and decks (in the simulator, a new shoe) after a second press.
-- the vision window (off at first): the live computer-vision view, the captured table with a
-  box round each bubble Recognition read. A small window you can drag anywhere.
-- the history box (on at first): your choices and what Voice heard, newest first.
+  resets the count and decks (in the simulator, a new shoe) after a second press. Under those,
+  the history (on at first): your latest choices and what Voice heard, newest first.
+- the vision layer (off at first): the live computer vision drawn right on the table, a box round
+  each bubble Recognition read, in its colour, with what it read. Clicks pass through it.
 All are excluded from screen capture (sharing type "none"), so Recognition never reads them.
 Call `show` and `move_to` on the main thread; from another thread use `show_soon`/`move_soon`.
 """
@@ -21,18 +21,17 @@ from typing import Callable
 import objc
 import Quartz
 from AppKit import (NSApplication, NSAttributedString, NSBackingStoreBuffered, NSButton, NSColor, NSFont,
-                    NSFontAttributeName, NSForegroundColorAttributeName, NSImage, NSImageScaleProportionallyUpOrDown,
-                    NSImageView, NSMakeRect, NSPanel, NSScreen, NSScrollView, NSTextView,
-                    NSWindowStyleMaskResizable, NSWindowStyleMaskTitled, NSWindowStyleMaskUtilityWindow,
+                    NSFontAttributeName, NSForegroundColorAttributeName, NSMakeRect, NSPanel, NSScreen,
                     NSStatusWindowLevel, NSTextAlignmentCenter, NSTextField, NSView, NSWindow,
                     NSWindowCollectionBehaviorCanJoinAllSpaces, NSWindowCollectionBehaviorFullScreenAuxiliary,
                     NSWindowSharingNone, NSWindowStyleMaskBorderless, NSWindowStyleMaskNonactivatingPanel)
-from Foundation import NSData, NSObject
+from Foundation import NSObject
 from PyObjCTools import AppHelper
 
 from .controls import Button, button_for_key
 from .placement import OverlayFrames, Rect
 from .session import OverlayState
+from .vision import COLOURS as BOX_COLOURS, VisionBox
 
 # the simulator's own button colours, so the advice looks like the button to press
 COLOURS = {
@@ -41,13 +40,12 @@ COLOURS = {
     "no": (0.78, 0.16, 0.16), "none": (0.25, 0.25, 0.28),
 }
 CARD_W = 300           # information card width (points)
-PANEL_W = 230          # button panel width
+PANEL_W = 300          # button panel width (room for the history lines)
 PAD = 14
 BUTTON_H = 46
 TOGGLE_H = 30
 GAP = 8
-VISION_W, VISION_H = 640, 360        # the vision window's picture, in points
-HISTORY_W, HISTORY_H = 360, 220
+HISTORY_LINES = 6                    # the latest choices shown in the panel
 ROW_H, ROW_GAP = 32, 5             # one row of small cards
 TILE_W, TILE_H, TILE_GAP = 28, 32, 4
 NAME_W, TOTAL_W = 58, 78
@@ -129,24 +127,6 @@ class _Target(NSObject):
         self.handler(sender.tag())
 
 
-def _tool_window(title: str, rect, on_key):
-    """A small titled window you can drag and resize, that floats above the browser, never takes
-    the focus from it, and is never in a screen capture."""
-    window = _KeyPanel.alloc().initWithContentRect_styleMask_backing_defer_(
-        rect, NSWindowStyleMaskTitled | NSWindowStyleMaskResizable | NSWindowStyleMaskUtilityWindow
-        | NSWindowStyleMaskNonactivatingPanel, NSBackingStoreBuffered, False)
-    window.setTitle_(title)
-    window.setLevel_(NSStatusWindowLevel)
-    window.setSharingType_(NSWindowSharingNone)
-    window.setCollectionBehavior_(NSWindowCollectionBehaviorCanJoinAllSpaces
-                                  | NSWindowCollectionBehaviorFullScreenAuxiliary)
-    window.setFloatingPanel_(True)
-    window.setHidesOnDeactivate_(False)
-    window.setReleasedWhenClosed_(False)
-    window.on_key = on_key
-    return window
-
-
 class Overlay:
     STATS = ("Running", "True", "Decks")
 
@@ -207,29 +187,25 @@ class Overlay:
         self.restart_view = None
         self._restart_armed = False
 
-        # ---- the vision window and the history box, at the bottom corners of the screen
-        screen = NSScreen.screens()[0].frame().size
-        self.vision = _tool_window("Computer vision (live)", NSMakeRect(screen.width - VISION_W - 20, 40,
-                                                                        VISION_W, VISION_H), self.key)
-        self.vision.setContentAspectRatio_((16, 9))
-        self.picture = NSImageView.alloc().initWithFrame_(NSMakeRect(0, 0, VISION_W, VISION_H))
-        self.picture.setImageScaling_(NSImageScaleProportionallyUpOrDown)
-        self.vision.setContentView_(self.picture)
-        self.vision_on = False
-
-        self.history = _tool_window("History", NSMakeRect(20, 40, HISTORY_W, HISTORY_H), self.key)
-        scroll = NSScrollView.alloc().initWithFrame_(NSMakeRect(0, 0, HISTORY_W, HISTORY_H))
-        scroll.setHasVerticalScroller_(True)
-        scroll.setAutoresizingMask_(18)                      # width and height follow the window
-        self.history_view = NSTextView.alloc().initWithFrame_(NSMakeRect(0, 0, HISTORY_W, HISTORY_H))
-        self.history_view.setEditable_(False)
-        self.history_view.setAutoresizingMask_(2)
-        self.history_view.setFont_(NSFont.monospacedDigitSystemFontOfSize_weight_(12, REGULAR))
-        scroll.setDocumentView_(self.history_view)
-        self.history.setContentView_(scroll)
+        # ---- the history, inside the button panel
+        self.history_view = _label(11.5, REGULAR, alpha=0.85)
+        self.history_view.setFont_(NSFont.monospacedDigitSystemFontOfSize_weight_(11.5, REGULAR))
+        self.history_view.cell().setWraps_(False)
+        self.history_view.cell().setLineBreakMode_(4)        # cut a long line at the end
+        self.panel_view.addSubview_(self.history_view)
         self._history: tuple[str, ...] = ()
         self.history_on = True
-        self.history.orderFrontRegardless()
+        self._set_history_text()
+
+        # ---- the vision layer: a see-through window over the table, clicks pass through
+        self.vision = NSWindow.alloc().initWithContentRect_styleMask_backing_defer_(
+            NSMakeRect(0, 0, 10, 10), NSWindowStyleMaskBorderless, NSBackingStoreBuffered, False)
+        _style(self.vision, ignores_mouse=True)
+        self.vision.setHasShadow_(False)
+        self.vision.setContentView_(NSView.alloc().initWithFrame_(NSMakeRect(0, 0, 10, 10)))
+        self.vision_on = False
+        self._boxes: list[VisionBox] = []
+        self._place_vision()
 
         self._layout_card()
         self._rebuild_buttons([])
@@ -277,21 +253,22 @@ class Overlay:
     def toggle(self, name: str) -> None:
         on = not getattr(self, f"{name}_on")
         setattr(self, f"{name}_on", on)
-        window = getattr(self, name)
-        window.orderFrontRegardless() if on else window.orderOut_(None)
+        if name == "vision":
+            self.vision.orderFrontRegardless() if on else self.vision.orderOut_(None)
+            if not on:
+                self.show_boxes([])
         self._rebuild_buttons(self.buttons)
 
     # ----------------------------------------------------------- inspection
-    def vision_picture_size(self) -> tuple[int, int]:
-        size = self.picture.image().size()
-        return int(size.width), int(size.height)
+    def box_labels(self) -> list[str]:
+        return [b.label for b in self._boxes]
+
+    def history_text(self) -> str:
+        return str(self.history_view.stringValue())
 
     def card_rows(self) -> list:
         """(name, ranks, total) per row, as shown: your hand(s) then the dealer."""
         return [(name, list(ranks), total) for name, ranks, total in self._card_rows]
-
-    def history_text(self) -> str:
-        return str(self.history_view.string())
 
     def stat(self, name: str) -> str:
         return str(self.stat_values[name].stringValue())
@@ -350,24 +327,56 @@ class Overlay:
             self._rebuild_buttons(list(state.buttons))
         if state.history != self._history:
             self._history = state.history
-            self.history_view.setString_("\n".join(reversed(state.history)))
+            self._set_history_text()
+            self._rebuild_buttons(self.buttons)
 
-    def show_vision(self, rgb) -> None:
-        """rgb: the annotated picture from vision.annotate."""
-        import cv2
-        ok, jpeg = cv2.imencode(".jpg", cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY, 85])
-        if ok:
-            data = jpeg.tobytes()
-            self.picture.setImage_(NSImage.alloc().initWithData_(NSData.dataWithBytes_length_(data, len(data))))
+    def _set_history_text(self) -> None:
+        latest = list(reversed(self._history))[:HISTORY_LINES]
+        self.history_view.setStringValue_("\n".join(latest) if latest else "History: your choices show here")
 
-    def show_vision_soon(self, rgb) -> None:
-        AppHelper.callAfter(self.show_vision, rgb)
+    def show_boxes(self, boxes: list[VisionBox]) -> None:
+        """Draw a box round each bubble Recognition read (screen points, from vision.box_rects)."""
+        self._boxes = list(boxes)
+        view = self.vision.contentView()
+        for v in list(view.subviews()):
+            v.removeFromSuperview()
+        t = self._table()
+        for b in self._boxes:
+            colour = BOX_COLOURS.get(b.kind, BOX_COLOURS["normal"])
+            x, y = b.left - t.left, t.height - (b.top - t.top) - b.height     # Cocoa: from the bottom
+            frame = NSView.alloc().initWithFrame_(NSMakeRect(x - 3, y - 3, b.width + 6, b.height + 6))
+            frame.setWantsLayer_(True)
+            frame.layer().setBorderWidth_(2.5)
+            frame.layer().setBorderColor_(_cg(colour))
+            frame.layer().setCornerRadius_(5)
+            view.addSubview_(frame)
+            tag = _layer_view((0.05, 0.05, 0.06), 0.85, 4)
+            text = _label(11, HEAVY, colour=colour)
+            text.setStringValue_(b.label)
+            w = text.cell().cellSize().width + 8
+            tag.setFrame_(NSMakeRect(x - 3, y + b.height + 5, w, 16))
+            text.setFrame_(NSMakeRect(4, 0, w - 4, 15))
+            tag.addSubview_(text)
+            view.addSubview_(tag)
+
+    def show_boxes_soon(self, boxes: list[VisionBox]) -> None:
+        AppHelper.callAfter(self.show_boxes, boxes)
+
+    def _table(self) -> Rect:
+        return self.frames.table or Rect(self.frames.hud.left, self.frames.hud.top,
+                                         self.frames.buttons.right - self.frames.hud.left, self.frames.hud.height)
+
+    def _place_vision(self) -> None:
+        t = self._table()
+        self.vision.setFrame_display_(_cocoa_rect(t, self.screen_height), True)
+        self.vision.contentView().setFrame_(NSMakeRect(0, 0, t.width, t.height))
 
     def show_soon(self, state: OverlayState) -> None:
         AppHelper.callAfter(self.show, state)
 
     def move_to(self, frames: OverlayFrames) -> None:
         self.frames = frames
+        self._place_vision()
         self._layout_card()
         self._rebuild_buttons(self.buttons)
 
@@ -464,7 +473,9 @@ class Overlay:
         w = min(PANEL_W, r.width)
         if self.restart_view is not None:
             self.restart_view.removeFromSuperview()
-        height = PAD + len(buttons) * (BUTTON_H + GAP) + 2 * TOGGLE_H + GAP + PAD
+        history_h = _height(self.history_view, w - 2 * PAD) if self.history_on else 0
+        extra = history_h + GAP if history_h else 0
+        height = PAD + len(buttons) * (BUTTON_H + GAP) + 2 * TOGGLE_H + GAP + PAD + extra
         self.panel.setFrame_display_(_cocoa_rect(Rect(r.left + r.width - w, r.top, w, height),
                                                  self.screen_height), True)
         self.panel_view.setFrame_(NSMakeRect(0, 0, w, height))
@@ -493,7 +504,7 @@ class Overlay:
             view = NSButton.buttonWithTitle_target_action_(f"{label}   {key}", self.toggle_target, "pressed:")
             view.setTag_(i)
             view.setBordered_(False)
-            view.setFrame_(NSMakeRect(PAD + i * (half + GAP), PAD + TOGGLE_H + GAP, half, TOGGLE_H))
+            view.setFrame_(NSMakeRect(PAD + i * (half + GAP), PAD + extra + TOGGLE_H + GAP, half, TOGGLE_H))
             view.setWantsLayer_(True)
             view.layer().setBackgroundColor_(_cg((0.35, 0.37, 0.42) if on else (0.18, 0.19, 0.22)))
             view.layer().setCornerRadius_(8)
@@ -504,13 +515,15 @@ class Overlay:
             self.toggle_views.append(view)
         self.restart_view = NSButton.buttonWithTitle_target_action_("Restart   R", self.restart_target, "pressed:")
         self.restart_view.setBordered_(False)
-        self.restart_view.setFrame_(NSMakeRect(PAD, PAD, w - 2 * PAD, TOGGLE_H))
+        self.restart_view.setFrame_(NSMakeRect(PAD, PAD + extra, w - 2 * PAD, TOGGLE_H))
         self.restart_view.setWantsLayer_(True)
         self.restart_view.layer().setCornerRadius_(8)
         self._set_restart_title()
         self.panel_view.addSubview_(self.restart_view)
+        self.history_view.setHidden_(not history_h)
+        self.history_view.setFrame_(NSMakeRect(PAD, PAD, w - 2 * PAD, history_h))
         self.panel.orderFrontRegardless()
 
     def close(self) -> None:
-        for window in (self.hud, self.panel, self.vision, self.history):
+        for window in (self.hud, self.panel, self.vision):
             window.close()

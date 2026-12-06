@@ -1,6 +1,6 @@
 """Runs Voice turns one at a time on their own thread, so recording never blocks the overlay.
 
-Voice (Component 5) speaks the advice, listens for an allowed word and returns a move or asks
+Voice (Component 5) says the move (only the move: see advice.spoken_words), listens for an allowed word and returns a move or asks
 for the buttons. The move goes to the session with the turn's token; the session ignores it if
 the advice has changed since (see Session.choose).
 
@@ -15,7 +15,7 @@ from typing import Callable
 
 from bjds.voice import run_turn
 
-from .advice import Advice
+from .advice import Advice, spoken_words
 
 
 class Superseded(Exception):
@@ -79,7 +79,7 @@ class VoiceLink:
 
     def _turn(self, advice: Advice, phase: str, legal: frozenset, token: int, generation: int) -> None:
         self._current = generation
-        result = run_turn(advice.text, phase, legal, self._speak, self._listen, self.log)
+        result = run_turn(spoken_words(advice), phase, legal, self._speak, self._listen, self.log)
         if result.error == Superseded.__name__:
             return
         if result.move:
