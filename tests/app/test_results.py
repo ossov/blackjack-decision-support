@@ -82,3 +82,8 @@ def test_one_command_writes_the_tables_to_a_markdown_file(tmp_path):
     out = tmp_path / "results.md"
     main([str(app_log), "--sim", str(sim_log), "--out", str(out)])
     assert "| Read correctly | 4 (57.1%) |" in out.read_text()
+
+
+def test_rounds_match_when_the_app_sees_betting_open_before_the_simulator_logs_bets_closed():
+    early = [dict(e, t=e["t"] - 16) if e["event"] == "round_start" else e for e in APP]   # App: betting opens
+    assert [r["round"] for r in compare_cards(early, SIM)] == [1, 2]
