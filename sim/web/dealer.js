@@ -1,8 +1,9 @@
 // The robot dealer: a plain figure built from three.js shapes (no outside models or artwork).
 // It stands behind the dealer's edge, reaches from the shoe towards each card as it is dealt,
 // and shuffles when the cut card has come out (collect the tray, riffle, load the shoe).
-// It stays out of what Recognition reads: while cards are dealt its hands stay behind the
-// dealer's side of the felt, and it uses none of the bubble colours (grey, green, dark red, black).
+// It stays out of what Recognition reads: while cards are dealt its hand moves only between the
+// shoe and the middle of the table, clear of every bubble, and it uses none of the bubble colours
+// (grey, green, dark red, black).
 import * as THREE from "/vendor/three.module.min.js";
 
 const STEEL = new THREE.MeshStandardMaterial({ color: 0x5a78b4, metalness: 0.25, roughness: 0.38 });
