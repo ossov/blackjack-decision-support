@@ -27,7 +27,7 @@ Slides: the team deck in Claude ("Blackjack Decision Support – Demo Presentati
    Wait for "Overlay running", then click **4** on the overlay (your seat).
 4. Put the browser in front and leave it there: a hidden page stops drawing.
 
-To bet each round, click the table page, press **1** (a $10 chip), then **Enter** to deal. The App never bets for you.
+To bet each round, click the table page, press **4** (the $10 chip; 1 is only $1, below the table minimum), then **Enter** to deal. The App never bets for you.
 
 ## The live demo (2:00–6:30)
 
