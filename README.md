@@ -74,6 +74,33 @@ python -m bjds.recognise.glyphs train datasets/sim --half   # rebuild the charac
 - Live view: `python -m bjds.recognise.live --check http://127.0.0.1:8765` opens a window showing each bubble found and the text read. The readings go through the Engine, and the window shows the Engine's running and true count; with `--check` it also shows the simulator's count (green when they agree, red when not) and marks misread bubbles. The first run asks you to drag a box around the video area (saved in `config/capture.json`).
 - `python -m bjds.recognise.evaluate datasets/sim --count` replays saved frames through Recognition and the Engine and reports how often the Engine's count matches the simulator's.
 
+## App (Component 4): the overlay, and everything with one command
+
+Start the simulator on its own, then the whole system with one command (Recognition, the Engine,
+the overlay and Voice):
+
+```bash
+pip install -e ".[recognise,app,voice]"                 # and: brew install ffmpeg portaudio
+python -m sim.server --decision-seconds 20                # terminal 1; opens the table page
+python -m bjds.app                                        # terminal 2: everything else
+python -m bjds.app --no-voice                             # buttons and keys only
+python -m bjds.app --no-llm                               # template sentences only (no language model)
+python -m bjds.app.results                                # results tables for the last session
+python -m bjds.app --autoplay --no-voice                  # simulator only: takes the advice itself (testing)
+python -m bjds.app --real                                 # real table: advice only, nothing is ever sent
+python -m bjds.app --visible                              # screenshots and recordings (OBS) see the overlay
+```
+
+- At launch the overlay asks which seat you are at: buttons 1-7 (or keys 1-7). The App advises and checks moves for that seat only, and gives no advice until you pick. The simulator is not told: start it in the same seat (`python -m sim.server --seat N`, default 4). `--autoplay` keeps seat 4.
+- The App waits for the simulator if it is not running yet. In the simulator it reads the table wherever the page is (the page reports its position); on a real table it uses the saved area in `config/capture.json`.
+- Voice loads Silero VAD and Whisper `base.en` at start-up (the model downloads once, about 145 MB). On your turn it speaks the advice, beeps, listens for hit, stand, double or split (yes or no for insurance), and the overlay shows what it heard. Piper speaks when its voice is in `models/piper/`; otherwise macOS `say` does. Speaking and listening take a few seconds, so `--decision-seconds 20` gives the simulator's timer more time.
+- Each frame: screen capture -> Recognition (bubbles) -> Engine (cards, count, move) -> advice -> overlay (and Voice). The player's choice goes to the Engine, which checks it; in the simulator the Engine's command is then sent to the simulator. With `--real` nothing is sent and the simulator is never asked.
+- The overlay is two floating panels in the top corners of the table, behind the dealer, clear of every bubble, seat, card, the timer and the stage text (`bjds/app/placement.py`). The left panel (count, bankroll, cards read, advice, "You chose: Hit") lets clicks pass through. The right panel holds the backup buttons, showing only what is allowed now; click it once and the keys work too (H S D P, Y N). There are no bet buttons: bet on the table; the card shows the suggested bet. Both panels are hidden from screen capture, so Recognition never reads them (measured: 0% of the overlay in an `mss` capture). For screenshots and recordings, `--visible` lets captures see both panels (not the Vision boxes, which sit on the bubbles); the App then paints the panels' area plain grey in its own capture before Recognition reads it. Measured on 300 saved simulator frames with the overlay drawn in: all 1,250 bubbles read exactly as without it.
+- The advice sentence starts with the Engine's move. Llama 3.2 3B, run locally by Ollama (`ollama pull llama3.2:3b`; `--llm MODEL` for another, `--no-llm` for none), words move and insurance advice (bets keep the template): the template sentence shows at once and the model's sentence (about 0.2 s) replaces it only if it passes the check. A sentence that does not start with the move, names another move, contradicts the insurance answer, is not about insurance, uses a number the Engine did not give, leaves out the hand or swaps the hand and the dealer's card is rejected, and the template stays (logged with the sentence and why). The big bar always shows the Engine's move; the model's sentence is the line below it. Every sentence gives the true count as the overlay shows it ("true count is -0.40"); the Engine's own reason uses it rounded down, for its strategy tables. Voice says only the move ("Hit."), at once. Uncertain cards are not shown, only counted ("1 uncertain card (not counted)").
+- **Simulator only:** Recognition does not read the game stage, discard tray or cut card from the screen yet, so in the simulator the App takes them from `GET /api/state` (`bjds/app/sim_hints.py`). Bubbles and cards always come from the screen. On a real table the stage comes from the screen only, so insurance and shuffles are not detected there yet.
+- Session log: `logs/app-<date-time>.jsonl` (the Engine's events plus `app_advice`, `app_choice`, `app_voice_fallback` and an `app_summary` with frame timing and, in a fresh simulator, how often the count matched the simulator's). Ctrl+C prints the summary.
+- Results tables: `python -m bjds.app.results [LOG]` (default: the newest session) compares the session with the simulator's history in `sim/history/` (found by time): cards read correctly, wrong, marked uncertain or missed, and the running count at each round start; plus frame time, how much advice the model worded and how fast (rejected sentences and model errors counted apart), and the player's choices (voice, button, refused, Voice fallbacks). Printed and saved as `logs/results-<session>.md`. `--no-sim` for a real table.
+
 ## Licence
 
 This project is licensed under the GNU Affero General Public License v3.0 (see `LICENSE`).
@@ -84,11 +111,17 @@ This project is licensed under the GNU Affero General Public License v3.0 (see `
 |---|---|---|
 | Ultralytics YOLO | AGPL-3.0 | Card detector |
 | Piper | GPL-3.0 | Text-to-speech |
+| Whisper weights and `mlx-whisper` | MIT | Voice: hearing the move |
+| Silero VAD | MIT | Voice: knowing when the player stopped talking |
+| `sounddevice` | MIT | Voice: microphone and beeps |
 | three.js (r170, in `sim/web/vendor/`) | MIT | 3D drawing of the simulated table |
 | OpenCV (`opencv-python`) | Apache-2.0 | Recognition: finding bubbles; the live viewer window |
 | NumPy | BSD-3-Clause | Image arrays and the character classifier |
 | Tesseract 5 and `pytesseract` | Apache-2.0 | Recognition: backup text reader |
 | `mss` | MIT | Recognition: screen capture |
+| PyObjC (`pyobjc-framework-Cocoa`) | MIT | App: the overlay windows on macOS |
+| Ollama | MIT | App: runs the local model that words the advice |
+| Llama 3.2 3B (downloaded by Ollama, not in this repository) | Llama 3.2 Community License | App: wording the advice sentence |
 
 Any further library is added here, with its licence, before it is used.
 

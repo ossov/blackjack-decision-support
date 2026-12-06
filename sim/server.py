@@ -4,7 +4,8 @@
     python -m sim.server --script         # default test script: same bet every round, auto-play
     python -m sim.server --dataset        # also save labelled card pictures for the card detector
 
-Then open http://127.0.0.1:8765 in a browser.
+It opens the table page at http://127.0.0.1:8765 in your browser (unless a page is already open,
+or with --no-browser).
 
 API (JSON):
     GET  /api/state                     the table as the page draws it
@@ -13,6 +14,8 @@ API (JSON):
                   insurance {take: true|false}
     POST /api/pause   {"paused": true|false}   (omit "paused" to toggle)
     POST /api/restart {"seed": n}               new game: new shoe (random seed if omitted), new history file
+    POST /api/view    {"left", "top", "width", "height", "visible", "zoom"}   the page: where its table is on screen
+    GET  /api/view                      that position, for the App's screen capture (simulator only)
 """
 from __future__ import annotations
 
@@ -48,6 +51,7 @@ class Sim:
         self.history_dir = args.history.parent if args.history else ROOT / "sim" / "history"
         self.lock = threading.Lock()
         self.paused = False
+        self.view: dict | None = None      # where the page's table is on screen (the App captures it)
         self._new_table(args.history)
         self.dataset_dir = ROOT / "datasets" / "sim" if args.dataset else None
         self.dataset_count = 0
@@ -59,6 +63,8 @@ class Sim:
     def _new_table(self, history: Path | None = None) -> None:
         a = self.args
         rules = Rules(penetration=a.penetration)
+        if getattr(a, "decision_seconds", None):    # more time to speak and listen (Voice)
+            rules.decision_seconds = rules.insurance_seconds = a.decision_seconds
         if getattr(a, "shoe", None):   # a scripted shoe file: its own seed, its listed cards first (restart replays it)
             shoe = Shoe.from_file(a.shoe, decks=rules.decks, penetration=rules.penetration)
             a.seed = shoe.seed
@@ -163,6 +169,8 @@ def make_handler(sim: Sim):
             path = self.path.split("?")[0]
             if path == "/api/state":
                 return self._json(200, sim.state())
+            if path == "/api/view":
+                return self._json(200, {"view": sim.view})
             if path == "/layout.json":
                 return self._send(200, LAYOUT.read_bytes(), "application/json")
             file = (WEB / ("index.html" if path == "/" else path.lstrip("/"))).resolve()
@@ -182,6 +190,9 @@ def make_handler(sim: Sim):
                     return self._json(200, sim.pause(body))
                 if self.path == "/api/restart":
                     return self._json(200, sim.restart(body))
+                if self.path == "/api/view":
+                    sim.view = body
+                    return self._json(200, {"ok": True})
                 if self.path == "/api/dataset":
                     return self._json(200, sim.save_sample(body))
                 self._json(404, {"error": "not found"})
@@ -189,6 +200,16 @@ def make_handler(sim: Sim):
                 self._json(400, {"error": str(e)})
 
     return Handler
+
+
+def open_page_unless_connected(sim: Sim, url: str, opener, wait: float = 2.5) -> None:
+    """Open the table page, unless a page that was already open reconnects within `wait` seconds
+    (an open page reports its position every 2 seconds)."""
+    deadline = time.time() + wait
+    while sim.view is None and time.time() < deadline:
+        time.sleep(0.1)
+    if sim.view is None:
+        opener(url)
 
 
 def parse_args(argv=None) -> argparse.Namespace:
@@ -202,6 +223,9 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("--no-others", action="store_true", help="no other players at the table")
     p.add_argument("--penetration", type=float, default=0.5, help="cut card position (0-1)")
     p.add_argument("--speed", type=float, default=1.0, help="game speed multiplier")
+    p.add_argument("--decision-seconds", type=float, default=None,
+                   help="time to make a move or answer insurance (default 10 and 8); more time helps with Voice")
+    p.add_argument("--no-browser", action="store_true", help="don't open the table page in the browser")
     p.add_argument("--dataset", action="store_true", help="save labelled card pictures")
     p.add_argument("--history", type=Path, default=None, help="simulator history file (.jsonl)")
     p.add_argument("--shoe", type=Path, default=None,
@@ -220,7 +244,11 @@ def main(argv=None):
         raise SystemExit(f"Port {args.port} is already in use (is the simulator already running?). "
                          f"Stop the other copy, or pick another port with --port {args.port + 1}.")
     threading.Thread(target=sim.run, daemon=True).start()
-    print(f"Simulator running at http://127.0.0.1:{args.port}  (seed {args.seed}, history: {sim.history_path})")
+    url = f"http://127.0.0.1:{args.port}"
+    print(f"Simulator running at {url}  (seed {args.seed}, history: {sim.history_path})")
+    if not args.no_browser:
+        import webbrowser
+        threading.Thread(target=open_page_unless_connected, args=(sim, url, webbrowser.open), daemon=True).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:

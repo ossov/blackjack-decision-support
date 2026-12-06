@@ -13,6 +13,7 @@ import cv2
 import numpy as np
 
 FRAME_W, FRAME_H = 1920, 1080
+PAD_GREY = 128      # the frame outside a narrow capture: matches no bubble colour (black would join the dealer's)
 REGION_FILE = Path(__file__).resolve().parents[2] / "config" / "capture.json"
 
 
@@ -27,7 +28,7 @@ def stage_to_frame(stage: np.ndarray) -> np.ndarray:
     scale, off = _fit(w, h)
     visible_w = int(round(w / scale))
     resized = cv2.resize(stage, (visible_w, FRAME_H), interpolation=cv2.INTER_AREA if scale > 1 else cv2.INTER_LINEAR)
-    frame = np.zeros((FRAME_H, FRAME_W, 3), np.uint8)
+    frame = np.full((FRAME_H, FRAME_W, 3), PAD_GREY, np.uint8)
     x0 = int(round(-off / scale))
     src0, dst0 = max(0, -x0), max(0, x0)
     width = min(visible_w - src0, FRAME_W - dst0)
