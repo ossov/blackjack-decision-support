@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 
-from bjds.app.advice import Advice, check_sentence, clean_sentence, explain, template_sentence
+from bjds.app.advice import Advice, check_sentence, clean_sentence, explain, prompt_for, template_sentence
 
 CONTRACTS = Path(__file__).resolve().parents[2] / "contracts"
 MOVE = json.loads((CONTRACTS / "recommendation.move.example.json").read_text())
@@ -80,3 +80,24 @@ def test_advice_has_the_contract_shape():
     example = json.loads((CONTRACTS / "advice.example.json").read_text())
     example.pop("_about")
     assert set(explain(MOVE).to_dict()) == set(example)
+
+
+# ------------------------------------------------------- the facts in the sentence
+DOUBLE = dict(MOVE, action="double", reason="double, 11 against 6, count is +2", legal_moves=["hit", "stand", "double"])
+HIT_12 = dict(MOVE, action="hit", reason="hit, 12 against 2, count is -3", legal_moves=["hit", "stand", "double"])
+
+
+def test_a_sentence_with_a_number_the_engine_did_not_give_fails_the_check():
+    assert not check_sentence("Double to beat the dealer with a strong 21, 11 against 6.", DOUBLE)
+    assert not check_sentence("Hit, 12 against 2, and wait for the count to reach +3.", HIT_12)
+
+
+def test_a_move_sentence_must_name_the_hand_and_the_dealers_card_in_digits_or_words():
+    assert not check_sentence("Double, you are in a strong position.", DOUBLE)
+    assert check_sentence("Double: 11 against a 6, and the count is +2.", DOUBLE)
+    assert check_sentence("Double with eleven against a six.", DOUBLE)
+
+
+def test_the_prompt_asks_for_the_engines_facts_only_and_no_promise_of_winning():
+    prompt = prompt_for(DOUBLE)
+    assert "11 against 6" in prompt and "no other numbers" in prompt and "win" in prompt
