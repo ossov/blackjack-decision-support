@@ -103,3 +103,18 @@ def test_model_errors_are_counted_apart_from_sentences_the_check_rejected():
     text = session_tables(app, None)
     assert "| Model sentences rejected by the move check | 1 |" in text
     assert "| Model errors or timeouts | 1 |" in text
+
+
+def test_cards_dealt_after_the_app_stopped_are_not_counted_as_missed():
+    stopped_early = [e for e in APP if e["t"] < 203.5] + [{"t": 203.5, "event": "app_summary", "frames": 10,
+                                                           "median_ms": 50.0, "p95_ms": 60.0}]
+    second = compare_cards(stopped_early, SIM)[1]          # the simulator dealt its 4 at 203, after the App stopped
+    assert second["dealt"] == 3 and second["missed"] == 0
+
+
+def test_a_session_that_joined_mid_shoe_is_judged_on_how_the_count_changed():
+    sim = [{"event": "round_start", "time": 100.0, "round": 7, "running_count": 5}, sim_card(101, 7, "Q"),
+           {"event": "round_start", "time": 200.0, "round": 8, "running_count": 4}]
+    app = [{"t": 90.0, "event": "round_start", "round": 1, "running_count": 0}, app_card(101, 1, "T"),
+           {"t": 190.0, "event": "round_start", "round": 2, "running_count": -1}]
+    assert compare_counts(app, sim) == {"rounds": 2, "matched": 2}
