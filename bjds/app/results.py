@@ -63,10 +63,14 @@ def _matched_rounds(app: list[dict], sim: list[dict]) -> list[tuple[dict, dict]]
 
 
 def compare_cards(app: list[dict], sim: list[dict]) -> list[dict]:
+    """Cards the simulator dealt after the App's last log line are left out: the App had stopped
+    (the simulator keeps dealing), so they were never on screen while it was reading."""
     rows = []
+    stopped = max((_time(e) for e in app), default=float("inf"))
     for a, s in _matched_rounds(app, sim):
         read = [e for e in app if e["event"] == "card" and e.get("round") == a["round"]]
-        dealt = Counter(_rank(e["rank"]) for e in sim if e["event"] == "card" and e.get("round") == s["round"])
+        dealt = Counter(_rank(e["rank"]) for e in sim if e["event"] == "card" and e.get("round") == s["round"]
+                        and _time(e) <= stopped)
         uncertain = sum(1 for e in read if e.get("uncertain") or e["card"] == "?")
         sure = Counter(_rank(e["card"]) for e in read if not (e.get("uncertain") or e["card"] == "?"))
         correct = sum((sure & dealt).values())
@@ -78,8 +82,14 @@ def compare_cards(app: list[dict], sim: list[dict]) -> list[dict]:
 
 
 def compare_counts(app: list[dict], sim: list[dict]) -> dict:
-    pairs = _matched_rounds(app, sim)
-    matched = sum(1 for a, s in pairs if a.get("running_count") == s.get("running_count"))
+    """The running count at each round start, as the change since the first round compared, so a
+    session that joined a shoe already under way (the App starts from 0) is judged fairly."""
+    pairs = [(a, s) for a, s in _matched_rounds(app, sim)
+             if a.get("running_count") is not None and s.get("running_count") is not None]
+    if not pairs:
+        return {"rounds": 0, "matched": 0}
+    a0, s0 = pairs[0][0]["running_count"], pairs[0][1]["running_count"]
+    matched = sum(1 for a, s in pairs if a["running_count"] - a0 == s["running_count"] - s0)
     return {"rounds": len(pairs), "matched": matched}
 
 
