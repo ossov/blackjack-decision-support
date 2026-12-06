@@ -84,7 +84,8 @@ pip install -e ".[recognise,app,voice]"                 # and: brew install ffmp
 python -m sim.server --decision-seconds 20                # terminal 1; opens the table page
 python -m bjds.app                                        # terminal 2: everything else
 python -m bjds.app --no-voice                             # buttons and keys only
-python -m bjds.app --llm qwen2.5:1.5b                     # a local Ollama model words the advice
+python -m bjds.app --no-llm                               # template sentences only (no language model)
+python -m bjds.app.results                                # results tables for the last session
 python -m bjds.app --autoplay --no-voice                  # simulator only: takes the advice itself (testing)
 python -m bjds.app --real                                 # real table: advice only, nothing is ever sent
 ```
@@ -94,9 +95,10 @@ python -m bjds.app --real                                 # real table: advice o
 - Voice loads Silero VAD and Whisper `base.en` at start-up (the model downloads once, about 145 MB). On your turn it speaks the advice, beeps, listens for hit, stand, double or split (yes or no for insurance), and the overlay shows what it heard. Piper speaks when its voice is in `models/piper/`; otherwise macOS `say` does. Speaking and listening take a few seconds, so `--decision-seconds 20` gives the simulator's timer more time.
 - Each frame: screen capture -> Recognition (bubbles) -> Engine (cards, count, move) -> advice -> overlay (and Voice). The player's choice goes to the Engine, which checks it; in the simulator the Engine's command is then sent to the simulator. With `--real` nothing is sent and the simulator is never asked.
 - The overlay is two floating panels in the top corners of the table, behind the dealer, clear of every bubble, seat, card, the timer and the stage text (`bjds/app/placement.py`). The left panel (count, bankroll, cards read, advice, "You chose: Hit") lets clicks pass through. The right panel holds the backup buttons, showing only what is allowed now; click it once and the keys work too (H S D P, Y N). There are no bet buttons: bet on the table; the card shows the suggested bet. Both panels are hidden from screen capture, so Recognition never reads them (measured: 0% of the overlay in an `mss` capture).
-- The advice sentence starts with the Engine's move. A local model may reword it (`--llm`), but a sentence that does not start with the move, or names another move, is replaced by the template sentence. Uncertain cards are not shown, only counted ("1 uncertain card (not counted)").
+- The advice sentence starts with the Engine's move. Llama 3.2 3B, run locally by Ollama (`ollama pull llama3.2:3b`; `--llm MODEL` for another, `--no-llm` for none), words it: the template sentence shows at once and the model's sentence (about 0.3 s) replaces it only if it passes the check. A sentence that does not start with the move, names another move, contradicts the insurance answer, uses a number the Engine did not give, or leaves out the hand is rejected, and the template stays. Voice says only the move. Uncertain cards are not shown, only counted ("1 uncertain card (not counted)").
 - **Simulator only:** Recognition does not read the game stage, discard tray or cut card from the screen yet, so in the simulator the App takes them from `GET /api/state` (`bjds/app/sim_hints.py`). Bubbles and cards always come from the screen. On a real table the stage comes from the screen only, so insurance and shuffles are not detected there yet.
 - Session log: `logs/app-<date-time>.jsonl` (the Engine's events plus `app_advice`, `app_choice`, `app_voice_fallback` and an `app_summary` with frame timing and, in a fresh simulator, how often the count matched the simulator's). Ctrl+C prints the summary.
+- Results tables: `python -m bjds.app.results [LOG]` (default: the newest session) compares the session with the simulator's history in `sim/history/` (found by time): cards read correctly, wrong, marked uncertain or missed, and the running count at each round start; plus frame time, how much advice the model worded and how fast, and the player's choices (voice, button, refused, Voice fallbacks). Printed and saved as `logs/results-<session>.md`. `--no-sim` for a real table.
 
 ## Licence
 
@@ -117,7 +119,8 @@ This project is licensed under the GNU Affero General Public License v3.0 (see `
 | Tesseract 5 and `pytesseract` | Apache-2.0 | Recognition: backup text reader |
 | `mss` | MIT | Recognition: screen capture |
 | PyObjC (`pyobjc-framework-Cocoa`) | MIT | App: the overlay windows on macOS |
-| Ollama (optional, `--llm`) | MIT | App: runs a local model for the advice sentence (the model's own licence applies too) |
+| Ollama | MIT | App: runs the local model that words the advice |
+| Llama 3.2 3B (downloaded by Ollama, not in this repository) | Llama 3.2 Community License | App: wording the advice sentence |
 
 Any further library is added here, with its licence, before it is used.
 
