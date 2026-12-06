@@ -28,7 +28,7 @@ def test_a_move_heard_is_passed_to_the_session_with_its_token():
     v, spoken = link(["Hit."], s)
     v(ADVICE, "turn", frozenset({"hit", "stand"}), 7)
     v.wait()
-    assert spoken == ["Hit. 16 against 10."] and s.chosen == [("hit", "voice", 7)]
+    assert spoken == ["Hit."] and s.chosen == [("hit", "voice", 7)]      # the move only, no count
 
 
 def test_when_voice_cannot_tell_the_move_the_session_shows_the_buttons():
@@ -60,7 +60,7 @@ def test_a_newer_decision_replaces_a_voice_question_still_in_progress():
     v(Advice("stand", "Stand. 19 against A.", "template"), "turn", frozenset({"hit", "stand"}), 2)
     release.set()
     v.wait()
-    assert spoken == ["No insurance.", "Stand. 19 against A."]          # no "Allowed commands" retry
+    assert spoken == ["No insurance.", "Stand."]          # no "Allowed commands" retry
     assert s.chosen == [("stand", "voice", 2)] and s.failed == []
 
 
@@ -81,5 +81,14 @@ def test_stopping_drops_the_question_in_progress():
     v.stop()
     release.set()
     v.wait()
-    assert spoken == ["Hit. 16 against 10."]          # no "Allowed commands" prompt afterwards
+    assert spoken == ["Hit."]          # no "Allowed commands" prompt afterwards
     assert s.chosen == [] and s.failed == []
+
+
+def test_voice_says_only_the_move_and_nothing_about_the_count():
+    from bjds.app.advice import spoken_words
+    said = {a: spoken_words(Advice(a, f"{a.capitalize()}. 16 against 10, count is +2.", "template"))
+            for a in ("hit", "stand", "double", "split")}
+    assert said == {"hit": "Hit.", "stand": "Stand.", "double": "Double.", "split": "Split."}
+    assert spoken_words(Advice("no", "No insurance. Count is -1 (take it at +3 or more).", "template")) == "No insurance."
+    assert spoken_words(Advice("yes", "Yes, take insurance. Count is +4.", "template")) == "Take insurance."

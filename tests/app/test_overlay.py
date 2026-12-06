@@ -14,7 +14,7 @@ from bjds.app.advice import Advice                                           # n
 from bjds.app.session import OverlayState                                    # noqa: E402
 
 MOVE = json.loads((Path(__file__).resolve().parents[2] / "contracts" / "recommendation.move.example.json").read_text())
-FRAMES = OverlayFrames(Rect(156, 160, 380, 290), Rect(1450, 160, 380, 290))
+FRAMES = OverlayFrames(Rect(156, 160, 380, 290), Rect(1450, 160, 380, 290), Rect(100, 50, 960, 540))
 
 
 @pytest.fixture
@@ -81,25 +81,33 @@ def test_the_vision_and_history_toggles_are_there_even_with_no_choice_to_make(ov
     assert overlay.panel.isVisible()
 
 
-def test_v_shows_and_hides_the_live_vision_window_which_is_kept_out_of_the_capture(overlay):
-    import numpy as np
+def test_v_draws_the_vision_boxes_on_the_table_and_hides_them_again(overlay):
+    from bjds.app.vision import VisionBox
     assert not overlay.vision_on
     overlay.key("v")
     assert overlay.vision_on and overlay.vision.isVisible()
+    f = overlay.vision.frame()                               # covers the table, clicks pass through
+    assert (f.origin.x, f.size.width, f.size.height) == (100, 960, 540)
+    assert overlay.vision.ignoresMouseEvents()
     assert overlay.vision.sharingType() == AppKit.NSWindowSharingNone
-    overlay.show_vision(np.zeros((360, 640, 3), np.uint8))
-    assert overlay.vision_picture_size() == (640, 360)
+    overlay.show_boxes([VisionBox(500, 300, 50, 20, "active", "4: 16"), VisionBox(140, 80, 40, 20, "dealer", "D: 10")])
+    assert overlay.box_labels() == ["4: 16", "D: 10"]
     overlay.key("v")
     assert not overlay.vision_on and not overlay.vision.isVisible()
 
 
-def test_the_history_box_shows_the_records_newest_first_and_l_hides_it(overlay):
+def test_the_history_is_part_of_the_button_panel_newest_first_and_l_hides_it(overlay):
     overlay.show(OverlayState(history=("17:58:01  Bet $10  (button)", "17:58:09  Hit  (voice)")))
     assert overlay.history_text().splitlines()[0].endswith("Hit  (voice)")
-    assert overlay.history_on and overlay.history.isVisible()
-    assert overlay.history.sharingType() == AppKit.NSWindowSharingNone
+    assert overlay.history_view.window() == overlay.panel and not overlay.history_view.isHidden()
     overlay.key("l")
-    assert not overlay.history_on and not overlay.history.isVisible()
+    assert not overlay.history_on and overlay.history_view.isHidden()
+
+
+def test_every_overlay_button_takes_the_first_click_even_when_the_browser_is_in_front(overlay):
+    overlay.show(OverlayState(buttons=tuple(buttons_for(MOVE))))
+    views = overlay.button_views + overlay.toggle_views + [overlay.restart_view]
+    assert all(v.acceptsFirstMouse_(None) for v in views)
 
 
 def test_the_restart_button_asks_for_a_second_press_before_it_restarts():

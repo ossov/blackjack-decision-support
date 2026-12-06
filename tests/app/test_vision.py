@@ -1,23 +1,20 @@
-"""The live computer-vision view the overlay can show: the captured table with a box round each
-bubble Recognition read, in the bubble's colour, with the text it read."""
-import numpy as np
-
-from bjds.app.vision import COLOURS, annotate
+"""The live computer-vision view: a box round each bubble Recognition read, drawn by the overlay
+right on the table, in the bubble's colour, labelled with what was read."""
+from bjds.app.vision import box_rects
 from bjds.recognise.bubbles import Bubble
 
-
-def test_each_bubble_read_gets_a_box_in_its_colour():
-    stage = np.zeros((1080, 1920, 3), np.uint8)
-    view = annotate(stage, [Bubble(seat=4, hand=0, kind="active", box=(800, 500, 100, 40), text="16")], width=960)
-    assert tuple(view[260, 400]) == COLOURS["active"]          # the box's left edge, at half size
+REGION = {"left": 100, "top": 50, "width": 960, "height": 540}
 
 
-def test_the_view_is_made_the_width_asked_for_and_keeps_its_shape():
-    view = annotate(np.zeros((1080, 1920, 3), np.uint8), [], width=640)
-    assert view.shape == (360, 640, 3)
+def test_each_bubble_becomes_a_box_on_the_screen_over_that_bubble():
+    """The capture is in pixels (twice the points on a Retina screen); the overlay works in points."""
+    b = Bubble(seat=4, hand=0, kind="active", box=(800, 500, 100, 40), text="16")
+    (box,) = box_rects([b], (1080, 1920), REGION)
+    assert (box.left, box.top, box.width, box.height) == (500, 300, 50, 20)
+    assert box.kind == "active" and box.label == "4: 16"
 
 
-def test_the_captured_picture_is_not_changed():
-    stage = np.zeros((1080, 1920, 3), np.uint8)
-    annotate(stage, [Bubble(seat=0, hand=0, kind="dealer", box=(900, 100, 80, 40), text="10")], width=960)
-    assert not stage.any()
+def test_the_dealer_and_an_unread_bubble_are_labelled():
+    dealer = Bubble(seat=0, hand=0, kind="dealer", box=(900, 100, 80, 40), text="10")
+    unread = Bubble(seat=2, hand=1, kind="normal", box=(300, 600, 80, 40), text=None)
+    assert [b.label for b in box_rects([dealer, unread], (1080, 1920), REGION)] == ["D: 10", "2.1: ?"]

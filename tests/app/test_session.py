@@ -118,7 +118,7 @@ def test_the_advice_and_the_choice_go_in_the_session_log():
 def test_the_overlay_shows_the_count_bet_move_and_cards_read():
     s, _ = new_session()
     lines = "\n".join(hud_lines(deal_16_against_10(s)))
-    assert "Running -1" in lines and "True -1" in lines      # 10, 10 and 6 seen: -1 -1 +1
+    assert "Running -1" in lines and "True -0.12" in lines   # 10, 10 and 6 seen: -1 -1 +1; -1 / 8 decks
     assert "You: 10 6 (16)" in lines and "Dealer: 10" in lines
     assert "Hit." in lines
 
@@ -310,7 +310,7 @@ def test_restart_puts_the_count_back_to_zero_and_the_decks_back_to_a_full_shoe()
     deal_16_against_10(s)
     assert s.state.running_count == -1
     state = s.restart()
-    assert state.running_count == 0 and state.true_count == "0" and state.decks_left == 8
+    assert state.running_count == 0 and state.true_count == "0.00" and state.decks_left == 8
     assert s.engine.counter.cards_seen == 0 and state.advice is None and state.buttons == ()
 
 
@@ -339,3 +339,9 @@ def test_restart_stops_voice_and_is_in_the_history_and_the_session_log():
     assert voice.stops == 1
     assert "Restart" in s.state.history[-1]
     assert any(e["event"] == "app_restart" for e in s.engine.log.events)
+
+
+def test_the_overlay_shows_the_true_count_to_two_decimal_places():
+    s, _ = new_session()
+    assert deal_16_against_10(s).true_count == "-0.12"
+    assert s.step(reading("betting")).true_count == "-0.12"
