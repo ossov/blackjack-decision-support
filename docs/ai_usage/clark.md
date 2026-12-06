@@ -48,10 +48,32 @@
 - The robot and shuffle were checked by eye in the browser (the drawing has no
   automated tests; two tests only check the page loads the robot's script).
   With the robot on screen, Recognition's own evaluation found and read all 191
-  bubbles on 30 saved frames and found no false bubbles.
+  bubbles on 29 saved frames and found no false bubbles.
 
 ## Not done by AI
 
+- Deciding what the simulator needed: my list of requirements (computer-played
+  dealer and players instead of AI, as close to the real recordings as possible,
+  automatic shuffling, FanDuel's live blackjack as the reference, a robot dealer,
+  and a connection to the Engine) set the plan Claude built from.
+- Taking notes on the simulator's design to coordinate with the team.
+- Suggesting test-driven development for the project, so every feature starts
+  from a failing test. Ethan O. wrote the rules into `CLAUDE.md` in the first
+  repository commit.
 - Agreeing with Ethan O. that I take over the simulator, and choosing Liam's
   message format and solo-table demo shoes.
-- <!-- TODO Clark: add anything you did or decided yourself, and your hours. -->
+- Finding the FanDuel video used as the reference for the robot dealer, and
+  deciding to merge every teammate's branch into one pull request.
+- Testing the simulator by hand in the browser. I found that in a wide, short
+  window the page crops the balance row at the bottom (full screen fixes it), and
+  passed checking the blackjack gameplay to its owner.
+- Responsibility for the presentation, rehearsal and backup recording.
+
+## Hours
+
+About 3.5 hours with Claude Code from November 24 to December 6, 2026: planning
+on November 24, building the simulator features on December 2, and the report
+section and documentation on December 6. This is less than the 9.5 hours planned
+for the simulator because Claude Code wrote most of the code; I directed,
+reviewed and tested it. Team meetings, the proposals and the presentation are
+counted separately.
