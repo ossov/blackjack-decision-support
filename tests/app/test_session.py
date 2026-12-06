@@ -25,11 +25,11 @@ def deal_16_against_10(s):
     return s.step(reading("player_turn", "16", "10"))
 
 
-def test_betting_shows_the_suggested_bet_and_bet_buttons():
+def test_betting_shows_the_suggested_bet_but_no_bet_buttons():
     s, _ = new_session()
     state = s.step(reading("betting"))
     assert state.advice.text.startswith("Bet $10")
-    assert state.buttons[0].label == "Bet $10" and state.buttons[0].recommended
+    assert state.buttons == ()
 
 
 def test_a_chosen_bet_goes_to_the_engine_then_the_simulator():

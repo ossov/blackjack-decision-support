@@ -26,19 +26,8 @@ def test_insurance_buttons_are_yes_and_no():
         ("yes", "Y", "Yes", False), ("no", "N", "No", True)]
 
 
-def test_bet_buttons_offer_the_suggested_bet_first_then_chips_within_the_limits():
-    rec = dict(BET, amount=40.0, min_bet=10.0, max_bet=1000.0)
-    buttons = buttons_for(rec)
-    assert [(b.amount, b.key, b.label) for b in buttons] == [
-        (40.0, "1", "Bet $40"), (10.0, "2", "Bet $10"), (25.0, "3", "Bet $25"),
-        (50.0, "4", "Bet $50"), (100.0, "5", "Bet $100")]
-    assert buttons[0].recommended and not any(b.recommended for b in buttons[1:])
-    assert all(b.action == "bet" for b in buttons)
-
-
-def test_bet_buttons_never_go_over_the_maximum_or_repeat_the_suggestion():
-    rec = dict(BET, amount=10.0, min_bet=10.0, max_bet=30.0)
-    assert [b.amount for b in buttons_for(rec)] == [10.0, 25.0]
+def test_betting_has_no_buttons_the_player_bets_on_the_table():
+    assert buttons_for(dict(BET, amount=40.0, min_bet=10.0, max_bet=1000.0)) == []
 
 
 def test_no_recommendation_means_no_buttons():
