@@ -16,6 +16,7 @@ Call `show` and `move_to` on the main thread; from another thread use `show_soon
 """
 from __future__ import annotations
 
+import time
 from typing import Callable
 
 import objc
@@ -25,7 +26,7 @@ from AppKit import (NSApplication, NSAttributedString, NSBackingStoreBuffered, N
                     NSStatusWindowLevel, NSTextAlignmentCenter, NSTextField, NSView, NSWindow,
                     NSWindowCollectionBehaviorCanJoinAllSpaces, NSWindowCollectionBehaviorFullScreenAuxiliary,
                     NSWindowSharingNone, NSWindowStyleMaskBorderless, NSWindowStyleMaskNonactivatingPanel)
-from Foundation import NSObject
+from Foundation import NSDate, NSDefaultRunLoopMode, NSObject
 from PyObjCTools import AppHelper
 
 from .controls import Button, button_for_key
@@ -102,6 +103,24 @@ def _height(field, width: float) -> float:
     if not field.stringValue():
         return 0.0
     return field.cell().cellSizeForBounds_(NSMakeRect(0, 0, width, 2000)).height
+
+
+def run_events(until: Callable[[], bool] = lambda: False, timeout: float | None = None,
+               poll: float = 0.25) -> None:
+    """Run the App's event loop: hand every mouse click and key press to the overlay windows, and
+    run the work other threads queued with AppHelper.callAfter. Returns when until() is true or the
+    timeout passes; it wakes at least every poll seconds, so Ctrl+C stops it promptly.
+    (AppHelper.runConsoleEventLoop never hands clicks or keys to windows, so the buttons did nothing.)"""
+    app = NSApplication.sharedApplication()
+    if not app.isRunning():
+        app.finishLaunching()
+    end = None if timeout is None else time.monotonic() + timeout
+    while not until() and (end is None or time.monotonic() < end):
+        event = app.nextEventMatchingMask_untilDate_inMode_dequeue_(
+            0xFFFFFFFFFFFFFFFF, NSDate.dateWithTimeIntervalSinceNow_(poll), NSDefaultRunLoopMode, True)
+        if event is not None:
+            app.sendEvent_(event)
+        app.updateWindows()
 
 
 class _KeyPanel(NSPanel):

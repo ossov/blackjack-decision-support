@@ -113,8 +113,7 @@ def main(argv=None) -> None:
         print(f"Reading the saved table area: {region}")
 
     from AppKit import NSApplication, NSApplicationActivationPolicyAccessory
-    from PyObjCTools import AppHelper
-    from .overlay import Overlay
+    from .overlay import Overlay, run_events
     from .placement import overlay_frames
 
     send = restart_table = None
@@ -179,7 +178,9 @@ def main(argv=None) -> None:
     mode = "REAL TABLE (advice only)" if opts.real else f"simulator {opts.sim_url}"
     print(f"Overlay running on the {mode}. Session log: {opts.log}. Ctrl+C to stop.")
     try:
-        AppHelper.runConsoleEventLoop(installInterrupt=True)
+        run_events()                    # clicks and keys reach the overlay; Ctrl+C ends it
+    except KeyboardInterrupt:
+        pass
     finally:
         stop.set()
         summary = session.stats.summary()
