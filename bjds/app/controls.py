@@ -1,10 +1,10 @@
-"""The backup decision buttons: only what is allowed right now, each with its keyboard key."""
+"""The backup decision buttons: only what is allowed right now, each with its keyboard key.
+Betting has no buttons: the player places the bet on the table (the suggested bet is on the card)."""
 from __future__ import annotations
 
 from dataclasses import dataclass
 
 MOVE_KEYS = {"hit": "H", "stand": "S", "double": "D", "split": "P"}
-CHIPS = (10.0, 25.0, 50.0, 100.0)
 
 
 @dataclass(frozen=True)
@@ -22,9 +22,7 @@ def buttons_for(rec: dict | None) -> list[Button]:
     if rec["kind"] == "insurance":
         return [Button(a, a[0].upper(), a.capitalize(), rec["action"] == a) for a in ("yes", "no")]
     if rec["kind"] == "bet":
-        lo, hi = float(rec["min_bet"]), float(rec["max_bet"])
-        amounts = [float(rec["amount"])] + [c for c in CHIPS if lo <= c <= hi and c != float(rec["amount"])]
-        return [Button("bet", str(i + 1), f"Bet ${a:g}", i == 0, a) for i, a in enumerate(amounts)]
+        return []
     return [Button(m, MOVE_KEYS[m], m.capitalize(), m == rec["action"])
             for m in rec["legal_moves"] if m in MOVE_KEYS]
 
