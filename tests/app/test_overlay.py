@@ -181,3 +181,10 @@ def test_the_seat_buttons_sit_in_one_row_inside_the_panel_and_number_keys_pick_t
     assert max(f.origin.x + f.size.width for f in frames) <= overlay.panel_view.frame().size.width
     overlay.key("3")
     assert overlay.chosen[-1].action == "seat" and overlay.chosen[-1].amount == 3
+
+
+def test_a_two_decimal_true_count_and_three_digit_numbers_fit_their_boxes_without_being_cut(overlay):
+    overlay.show(OverlayState(running_count=-17, true_count="-12.37", cards_played=312))
+    for name in overlay.STATS:
+        field = overlay.stat_values[name]
+        assert field.cell().cellSize().width <= field.frame().size.width, name

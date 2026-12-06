@@ -403,6 +403,16 @@ class Overlay:
         AppHelper.callAfter(self.move_to, frames)
 
     # ----------------------------------------------------------------- layout
+    def _fit_stats(self, width: float) -> None:
+        """The three big numbers share one font size: the largest (up to 30 pt) at which every one fits
+        its box, so "-12.37" is never cut to "-12.3"."""
+        for size in range(30, 13, -1):
+            font = NSFont.monospacedDigitSystemFontOfSize_weight_(size, HEAVY)
+            for field in self.stat_values.values():
+                field.setFont_(font)
+            if all(f.cell().cellSize().width <= width for f in self.stat_values.values()):
+                return
+
     def _layout_card(self) -> None:
         w = min(CARD_W, self.frames.hud.width)
         inner = w - 2 * PAD
@@ -430,6 +440,7 @@ class Overlay:
         for row, h in rows:
             y -= h
             if row == "stats":
+                self._fit_stats(tile)
                 for i, name in enumerate(self.STATS):
                     self.stat_names[name].setFrame_(NSMakeRect(PAD + i * tile, y + 36, tile, 16))
                     self.stat_values[name].setFrame_(NSMakeRect(PAD + i * tile, y, tile, 38))
