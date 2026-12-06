@@ -113,3 +113,14 @@ def test_a_yes_insurance_sentence_that_says_do_not_take_it_fails_the_check():
     take = dict(INSURANCE, action="yes", reason="Count is +4 (take it at +3 or more)")
     assert not check_sentence("Yes, but do not take insurance at +4.", take)
     assert check_sentence("Yes, take insurance, the count is +4.", take)
+
+
+def test_an_insurance_sentence_must_be_about_insurance():
+    yes = dict(INSURANCE, action="yes", reason="yes to insurance, count is +4 (take it at +3 or more)")
+    assert not check_sentence("Yes, take the hand with a count of +4, as it's at +3 or more.", yes)
+    assert check_sentence("Yes, take insurance, the count of +4 is at +3 or more.", yes)
+
+
+def test_the_insurance_prompt_says_what_insurance_is():
+    prompt = prompt_for(INSURANCE).lower()
+    assert "side bet" in prompt and "ace" in prompt and "insurance" in prompt
