@@ -106,10 +106,11 @@ def test_model_errors_are_counted_apart_from_sentences_the_check_rejected():
 
 
 def test_cards_dealt_after_the_app_stopped_are_not_counted_as_missed():
-    stopped_early = [e for e in APP if e["t"] < 203.5] + [{"t": 203.5, "event": "app_summary", "frames": 10,
-                                                           "median_ms": 50.0, "p95_ms": 60.0}]
-    second = compare_cards(stopped_early, SIM)[1]          # the simulator dealt its 4 at 203, after the App stopped
-    assert second["dealt"] == 3 and second["missed"] == 0
+    sim = [{"event": "round_start", "time": 100.0, "round": 1, "running_count": 0},
+           sim_card(101, 1, "5"), sim_card(102, 1, "9"), sim_card(110, 1, "K")]      # the K comes after the App stopped
+    app = [{"t": 95.0, "event": "round_start", "round": 1, "running_count": 0},
+           app_card(101, 1, "5"), app_card(102, 1, "9"), {"t": 105.0, "event": "app_summary", "frames": 10}]
+    assert compare_cards(app, sim)[0] == {"round": 1, "dealt": 2, "correct": 2, "wrong": 0, "uncertain": 0, "missed": 0}
 
 
 def test_a_session_that_joined_mid_shoe_is_judged_on_how_the_count_changed():
