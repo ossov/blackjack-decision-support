@@ -100,7 +100,17 @@ def check_sentence(text: str, rec: dict) -> bool:
         others += ["no" if action == "yes" else "yes"]
     if any(re.search(rf"\b{_STEMS.get(o, o)}", text.lower()) for o in others):
         return False
+    if action == "no" and _takes_insurance(text):
+        return False                      # "No, take insurance..." contradicts itself
     return _facts_ok(text, rec)
+
+
+def _takes_insurance(text: str) -> bool:
+    """True when the sentence tells the player to take it: a "take" with no "not", "don't",
+    "never" or "skip" in the three words before it."""
+    words = re.findall(r"[a-z']+", text.lower())
+    negations = {"not", "don't", "dont", "never", "skip"}       # a leading "No," is the answer, not a negation
+    return any(w == "take" and not negations & set(words[max(0, i - 3):i]) for i, w in enumerate(words))
 
 
 def clean_sentence(raw: str) -> str:
