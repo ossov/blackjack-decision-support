@@ -7,6 +7,7 @@ The simulator is started on its own, first, in another terminal.
     python -m bjds.app --llm qwen2.5:1.5b          # a local model words the advice
     python -m bjds.app --real                      # real table: advice only, nothing is ever sent
     python -m bjds.app --visible                   # screenshots and OBS see the overlay (masked from Recognition)
+    python -m bjds.app --window                    # an ordinary window instead of the overlay (always on Windows)
 
 In the simulator the App reads the table wherever its page is; on a real table the first run asks
 you to drag a box around the video area (config/capture.json). macOS asks once for Screen
@@ -15,6 +16,7 @@ Recording and Microphone permission for your terminal. Ctrl+C stops it and print
 from __future__ import annotations
 
 import json
+import sys
 import tempfile
 import threading
 import wave
@@ -120,9 +122,9 @@ def main(argv=None) -> None:
         region = saved
         print(f"Reading the saved table area: {region}")
 
-    from AppKit import NSApplication, NSApplicationActivationPolicyAccessory
-    from .overlay import Overlay, run_events
+    from .panel import choose_ui
     from .placement import hide_overlay, overlay_frames
+    use_window = choose_ui(sys.platform, opts.window) == "window"     # Windows: no overlay, a window
 
     send = restart_table = None
     if opts.sim_url:
@@ -138,8 +140,6 @@ def main(argv=None) -> None:
     # the count can be checked against the simulator's only if the App saw the shoe from its first card
     compare_count = bool(first and first["truth"]["cards_seen"] == 0)
 
-    app = NSApplication.sharedApplication()
-    app.setActivationPolicy_(NSApplicationActivationPolicyAccessory)    # no Dock icon, no focus stealing
     layout = Layout.load()
 
     def chosen(button):                          # main thread: hand the work to a worker thread
@@ -153,7 +153,14 @@ def main(argv=None) -> None:
             overlay.show_soon(session.restart())
         threading.Thread(target=work, daemon=True).start()
 
-    overlay = Overlay(overlay_frames(region, layout), on_choice=chosen, on_restart=restart, visible=opts.visible)
+    if use_window:
+        from .panel import Panel
+        overlay = Panel(on_choice=chosen, on_restart=restart)
+    else:
+        from AppKit import NSApplication, NSApplicationActivationPolicyAccessory
+        from .overlay import Overlay
+        NSApplication.sharedApplication().setActivationPolicy_(NSApplicationActivationPolicyAccessory)
+        overlay = Overlay(overlay_frames(region, layout), on_choice=chosen, on_restart=restart, visible=opts.visible)
     stop = threading.Event()
 
     def loop():
@@ -174,11 +181,13 @@ def main(argv=None) -> None:
                     session.engine.log.write("app_capture_area", **area)
             captured = time.perf_counter()
             stage = grabber.grab()
-            if opts.visible:                               # the overlay is in the capture: mask it out
+            if opts.visible and not use_window:            # the overlay is in the capture: mask it out
                 stage = hide_overlay(stage, overlay.capture_rects(), area)
             reading, state = pipe.reading(stage)
             overlay.show_soon(session.step(reading, since=captured, sim_state=state))
-            if overlay.vision_on:                          # the live computer vision, drawn on the table
+            if overlay.vision_on and use_window:           # the live computer vision, in the window
+                overlay.show_vision_soon(stage, pipe.bubbles)
+            elif overlay.vision_on:                        # the live computer vision, drawn on the table
                 overlay.show_boxes_soon(box_rects(pipe.bubbles, stage.shape, area))
             if compare_count and state and state.get("truth"):
                 session.stats.check_count(session.engine.counter.running, state["truth"]["running_count"])
@@ -186,9 +195,14 @@ def main(argv=None) -> None:
 
     threading.Thread(target=loop, daemon=True).start()
     mode = "REAL TABLE (advice only)" if opts.real else f"simulator {opts.sim_url}"
-    print(f"Overlay running on the {mode}. Session log: {opts.log}. Ctrl+C to stop.")
+    shown = "Window" if use_window else "Overlay"
+    print(f"{shown} running on the {mode}. Session log: {opts.log}. Ctrl+C to stop.")
     try:
-        run_events()                    # clicks and keys reach the overlay; Ctrl+C ends it
+        if use_window:
+            overlay.run()               # the window's own loop; closing it or Ctrl+C ends it
+        else:
+            from .overlay import run_events
+            run_events()                # clicks and keys reach the overlay; Ctrl+C ends it
     except KeyboardInterrupt:
         pass
     finally:

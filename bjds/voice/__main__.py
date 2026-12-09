@@ -69,6 +69,13 @@ class LocalAudio:
                     input=text, text=True, check=True, timeout=15,
                 )
             except (OSError, subprocess.SubprocessError):
+                if sys.platform == "win32":          # no Piper voice: Windows' built-in speech
+                    subprocess.run(["powershell", "-NoProfile", "-Command",
+                                    "Add-Type -AssemblyName System.Speech; "
+                                    "(New-Object System.Speech.Synthesis.SpeechSynthesizer)"
+                                    ".Speak([Console]::In.ReadToEnd())"],
+                                   input=text, text=True, check=True, timeout=15)
+                    return
                 if sys.platform != "darwin":
                     raise
                 subprocess.run(["say", "--", text], check=True, timeout=15)

@@ -38,6 +38,7 @@ class Options:
     whisper_model: str | None
     log: Path
     visible: bool = False                 # screenshots and recordings see the overlay
+    window: bool = False                  # an ordinary window instead of the overlay (always on Windows)
 
 
 def default_piper_model(root: Path) -> Path | None:
@@ -72,6 +73,8 @@ def parse_args(argv=None) -> Options:
     p.add_argument("--llm", metavar="MODEL", default=DEFAULT_LLM,
                    help="local Ollama model that words the advice (default %(default)s)")
     p.add_argument("--no-llm", action="store_true", help="template sentences only, no language model")
+    p.add_argument("--window", action="store_true",
+                   help="show the advice in an ordinary window beside the table (always so on Windows)")
     p.add_argument("--visible", action="store_true",
                    help="let screenshots and recordings (OBS) see the overlay; Recognition masks it out")
     p.add_argument("--fps", type=float, default=5, help="table readings per second")
@@ -86,7 +89,7 @@ def parse_args(argv=None) -> Options:
     log = a.log or ROOT / "logs" / f"app-{datetime.now():%Y%m%d-%H%M%S}.jsonl"
     return Options(sim_url=None if a.real else a.sim, real=a.real, voice=not a.no_voice, autoplay=a.autoplay,
                    llm=None if a.no_llm else a.llm, fps=a.fps, select=a.select,
-                   piper_model=a.piper_model, whisper_model=a.whisper_model, log=log, visible=a.visible)
+                   piper_model=a.piper_model, whisper_model=a.whisper_model, log=log, visible=a.visible, window=a.window)
 
 
 def build_session(opts: Options, send: Callable[[dict], object] | None = None,
@@ -128,12 +131,19 @@ class Pipeline:
 def single_instance(lock_path):
     """Hold a lock for as long as the App runs. Returns the open lock file, or None if another copy
     of the App already holds it (two copies would draw two overlays and act twice)."""
-    import fcntl
     from pathlib import Path
     Path(lock_path).parent.mkdir(parents=True, exist_ok=True)
     handle = open(lock_path, "w")
     try:
-        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        try:
+            import fcntl                                     # macOS and Linux
+        except ImportError:
+            fcntl = None
+        if fcntl is not None:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        else:                                                # Windows
+            import msvcrt
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
     except OSError:
         handle.close()
         return None

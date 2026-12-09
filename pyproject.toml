@@ -14,7 +14,7 @@ dependencies = []
 dev = ["pytest>=8"]
 recognise = ["numpy>=2", "opencv-python>=4.10", "pytesseract>=0.3.13", "mss>=10"]
 app = ["pyobjc-framework-Cocoa>=10; sys_platform == 'darwin'"]
-voice = ["mlx-whisper; sys_platform == 'darwin'", "silero-vad", "sounddevice", "piper-tts", "numpy>=2"]
+voice = ["mlx-whisper; sys_platform == 'darwin'", "faster-whisper; sys_platform == 'win32'", "silero-vad", "sounddevice", "piper-tts", "numpy>=2"]
 
 [tool.setuptools.packages.find]
 include = ["bjds*", "sim*"]

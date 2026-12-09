@@ -36,29 +36,24 @@ pytest
 
 ## Running on Windows
 
-The App (`python -m bjds.app`: the overlay, the advice and Voice) runs on macOS only, because its overlay uses macOS windows. On Windows you can run the simulator, watch Recognition read it live with the Engine's count beside the simulator's, run the Engine on its own, and run the tests.
+On Windows the whole system runs: the simulator, Recognition, the Engine, Llama 3.2 and Voice. The one difference is how the advice is shown. The macOS overlay sits on the table; on Windows the App opens an ordinary window instead, with the same information: the count, the move in its button's colour, the advice sentence, your cards and the dealer's, the backup buttons for the moves allowed now (and their keys), the seat picker, Vision, History and Restart. **Keep the window beside the table, not over it**: unlike the overlay, it is in the screen capture Recognition reads. (On macOS, `--window` gives the same window.) The Windows steps have not been tried on a Windows PC yet.
 
-1. Install [Python 3.12](https://www.python.org/downloads/) (tick "Add python.exe to PATH") and [Tesseract OCR](https://github.com/UB-Mannheim/tesseract/wiki) (Recognition's backup reader; add its install folder to PATH).
-2. In PowerShell, in the repository folder:
+1. Install [Python 3.12](https://www.python.org/downloads/) (tick "Add python.exe to PATH") and [Tesseract OCR](https://github.com/UB-Mannheim/tesseract/wiki) (Recognition's backup reader; add its install folder to PATH). For the generated advice, install [Ollama](https://ollama.com/download) and run `ollama pull llama3.2:3b`; without it the App uses its template sentences.
+2. In PowerShell, in the repository folder (the `voice` extra downloads PyTorch and Whisper; leave it out, and add `--no-voice` below, to use the buttons only):
    ```powershell
    py -3.12 -m venv .venv
-   .venv\Scripts\python -m pip install -e ".[dev,recognise]"
+   .venv\Scripts\python -m pip install -e ".[dev,recognise,voice]"
    ```
 3. **The simulator** opens the table in your browser:
    ```powershell
-   .venv\Scripts\python -m sim.server
+   .venv\Scripts\python -m sim.server --decision-seconds 20
    ```
-   Play with the mouse or the keys: 1–8 chips, Enter deals, H S D P to hit, stand, double or split.
-4. **Recognition, live**, in a second PowerShell window:
+4. **Everything else**, in a second PowerShell window:
    ```powershell
-   .venv\Scripts\python -m bjds.recognise.live --check http://127.0.0.1:8765
+   .venv\Scripts\python -m bjds.app
    ```
-   The first run counts down 5 seconds: bring the table to the front, then drag a box around the table. A window then shows each bubble boxed with the text read, the Engine's running and true count, and the simulator's own count beside it (green when they agree). Keep the browser in front: a hidden page stops drawing.
-5. **The Engine on its own**: 300 rounds read from bubble text only, with the number of wrong cards:
-   ```powershell
-   .venv\Scripts\python -m bjds.engine.demo --rounds 300
-   ```
-6. **The tests**: `.venv\Scripts\python -m pytest -q` (the overlay tests are skipped off macOS).
+   Pick your seat (4 unless you started the simulator with `--seat`), bet on the table (4 is the $10 chip, Enter deals), and on your turn say the move after the beep or use the window's buttons. If Windows display scaling is not 100%, the first run asks you to drag a box around the table (saved in `config/capture.json`). Windows' own speech voice says the move unless a Piper voice is in `models/piper/`. Close the window or press Ctrl+C to stop.
+5. **Recognition on its own**, as a check: `.venv\Scripts\python -m bjds.recognise.live --check http://127.0.0.1:8765` shows each bubble boxed with the text read and the Engine's count beside the simulator's (green when they agree). **The Engine on its own**: `.venv\Scripts\python -m bjds.engine.demo --rounds 300`. **The tests**: `.venv\Scripts\python -m pytest -q`.
 
 ## Running the simulator
 
@@ -115,6 +110,7 @@ python -m bjds.app.results                                # results tables for t
 python -m bjds.app --autoplay --no-voice                  # simulator only: takes the advice itself (testing)
 python -m bjds.app --real                                 # real table: advice only, nothing is ever sent
 python -m bjds.app --visible                              # screenshots and recordings (OBS) see the overlay
+python -m bjds.app --window                               # an ordinary window instead of the overlay (always on Windows)
 ```
 
 - At launch the overlay asks which seat you are at: buttons 1-7 (or keys 1-7). The App advises and checks moves for that seat only, and gives no advice until you pick. The simulator is not told: start it in the same seat (`python -m sim.server --seat N`, default 4). `--autoplay` keeps seat 4.
@@ -138,6 +134,7 @@ This project is licensed under the GNU Affero General Public License v3.0 (see `
 | Ultralytics YOLO | AGPL-3.0 | Card detector |
 | Piper | GPL-3.0 | Text-to-speech |
 | Whisper weights and `mlx-whisper` | MIT | Voice: hearing the move |
+| `faster-whisper` (Windows) | MIT | Voice: hearing the move on Windows |
 | Silero VAD | MIT | Voice: knowing when the player stopped talking |
 | `sounddevice` | MIT | Voice: microphone and beeps |
 | three.js (r170, in `sim/web/vendor/`) | MIT | 3D drawing of the simulated table |
@@ -146,6 +143,7 @@ This project is licensed under the GNU Affero General Public License v3.0 (see `
 | Tesseract 5 and `pytesseract` | Apache-2.0 | Recognition: backup text reader |
 | `mss` | MIT | Recognition: screen capture |
 | PyObjC (`pyobjc-framework-Cocoa`) | MIT | App: the overlay windows on macOS |
+| tkinter (comes with Python; Tcl/Tk) | PSF, Tcl/Tk BSD-style | App: the window on Windows (or `--window`) |
 | Ollama | MIT | App: runs the local model that words the advice |
 | Llama 3.2 3B (downloaded by Ollama, not in this repository) | Llama 3.2 Community License | App: wording the advice sentence |
 

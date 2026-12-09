@@ -69,8 +69,30 @@ def test_window_is_off_unless_asked_for():
 
 
 # ------------------------------------------------------------------ the window itself
+# On macOS, Tk and the overlay's AppKit can't both start in one process (the App only ever starts
+# one of them), so there the window's tests run in a process of their own (the test just below).
+OWN_PROCESS = "BJDS_WINDOW_TESTS"
+
+
+def test_on_macos_the_window_tests_pass_in_a_process_of_their_own():
+    import os
+    import subprocess
+    import sys
+    if sys.platform != "darwin" or os.environ.get(OWN_PROCESS):
+        pytest.skip("only needed on macOS")
+    pytest.importorskip("tkinter")
+    done = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", __file__, "-k", "window"],
+                          env={**os.environ, OWN_PROCESS: "1"}, capture_output=True, text=True, timeout=120)
+    assert done.returncode == 0, done.stdout[-2000:]
+    assert " passed" in done.stdout and "failed" not in done.stdout.splitlines()[-1]
+
+
 @pytest.fixture
 def window():
+    import os
+    import sys
+    if sys.platform == "darwin" and not os.environ.get(OWN_PROCESS):
+        pytest.skip("runs in its own process on macOS")
     tk = pytest.importorskip("tkinter")
     try:
         probe = tk.Tk()
@@ -93,7 +115,7 @@ def test_the_window_shows_the_state_and_one_button_per_allowed_move(window):
     assert [b.cget("text") for b in window.button_widgets] == ["Hit   H", "Stand   S", "Double   D"]
 
 
-def test_a_click_or_a_key_reports_the_choice(window):
+def test_a_click_or_a_key_in_the_window_reports_the_choice(window):
     window.show(OverlayState(buttons=tuple(buttons_for(MOVE))))
     window.button_widgets[0].invoke()
     window.key("s")
@@ -107,7 +129,7 @@ def test_the_seat_picker_works_in_the_window(window):
     assert window.chosen[-1].action == "seat" and window.chosen[-1].amount == 4
 
 
-def test_restart_needs_a_second_press_and_v_and_l_toggle_vision_and_history(window):
+def test_in_the_window_restart_needs_a_second_press_and_v_and_l_toggle_vision_and_history(window):
     window.key("r")
     assert window.restarts == []
     window.key("r")
