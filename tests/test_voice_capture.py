@@ -61,3 +61,21 @@ class CaptureTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_on_windows_without_a_piper_voice_the_built_in_windows_speech_says_the_advice(monkeypatch):
+    import subprocess
+    import types
+    from bjds.voice import __main__ as voice_main
+    calls = []
+
+    def run(cmd, **kw):
+        calls.append((cmd, kw.get("input")))
+        if "piper" in cmd:
+            raise subprocess.CalledProcessError(1, cmd)
+        return types.SimpleNamespace(returncode=0)
+    monkeypatch.setattr(voice_main.sys, "platform", "win32")
+    monkeypatch.setattr(voice_main.subprocess, "run", run)
+    voice_main.LocalAudio.speak(types.SimpleNamespace(piper_model="missing.onnx"), "Stand.")
+    cmd, said = calls[-1]
+    assert cmd[0] == "powershell" and "System.Speech" in " ".join(cmd) and said == "Stand."
