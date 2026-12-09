@@ -1,5 +1,6 @@
 """Scripted shoes for the demonstration: a JSON file lists the cards dealt first."""
 import json
+from pathlib import Path
 
 import pytest
 
@@ -65,3 +66,16 @@ def test_shoe_option_makes_the_simulator_deal_from_the_file(tmp_path):
     sim = Sim(args)
     assert args.seed == 55
     assert [sim.table.shoe.draw().rank for _ in range(4)] == ["9", "5", "7", "10"]
+
+
+def test_a_shoe_can_be_named_by_its_short_name_in_sim_shoes():
+    from sim.server import resolve_shoe
+    shoes = Path(__file__).resolve().parent.parent / "sim" / "shoes"
+    assert resolve_shoe("t1") == shoes / "t1.json"
+    assert resolve_shoe("16v10_low") == shoes / "16v10_low.json"
+
+
+def test_a_full_path_to_a_shoe_file_still_works(tmp_path):
+    from sim.server import resolve_shoe
+    path = write_shoe(tmp_path, ["10", "6"])
+    assert resolve_shoe(str(path)) == path
