@@ -34,6 +34,32 @@ pip install -e ".[dev]"
 pytest
 ```
 
+## Running on Windows
+
+The App (`python -m bjds.app`: the overlay, the advice and Voice) runs on macOS only, because its overlay uses macOS windows. On Windows you can run the simulator, watch Recognition read it live with the Engine's count beside the simulator's, run the Engine on its own, and run the tests.
+
+1. Install [Python 3.12](https://www.python.org/downloads/) (tick "Add python.exe to PATH") and [Tesseract OCR](https://github.com/UB-Mannheim/tesseract/wiki) (Recognition's backup reader; add its install folder to PATH).
+2. In PowerShell, in the repository folder:
+   ```powershell
+   py -3.12 -m venv .venv
+   .venv\Scripts\python -m pip install -e ".[dev,recognise]"
+   ```
+3. **The simulator** opens the table in your browser:
+   ```powershell
+   .venv\Scripts\python -m sim.server
+   ```
+   Play with the mouse or the keys: 1–8 chips, Enter deals, H S D P to hit, stand, double or split.
+4. **Recognition, live**, in a second PowerShell window:
+   ```powershell
+   .venv\Scripts\python -m bjds.recognise.live --check http://127.0.0.1:8765
+   ```
+   The first run counts down 5 seconds: bring the table to the front, then drag a box around the table. A window then shows each bubble boxed with the text read, the Engine's running and true count, and the simulator's own count beside it (green when they agree). Keep the browser in front: a hidden page stops drawing.
+5. **The Engine on its own**: 300 rounds read from bubble text only, with the number of wrong cards:
+   ```powershell
+   .venv\Scripts\python -m bjds.engine.demo --rounds 300
+   ```
+6. **The tests**: `.venv\Scripts\python -m pytest -q` (the overlay tests are skipped off macOS).
+
 ## Running the simulator
 
 ```bash
