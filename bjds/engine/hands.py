@@ -93,16 +93,18 @@ class HandState:
         if (bubble is not None and bubble.kind == "total" and not bubble.soft
                 and bubble.low == 11 and (self.n_cards == 0 or self.cards == [ACE])):
             bubble = Bubble("total", 1, True)
-        # Soft 21 is shown as plain '21' (not '11/21'). Read it as soft when
-        # hard 21 can't be one card but soft 21 can (needs an ace in hand
-        # or the new card being the ace).
+        # A soft total can be shown as its best value alone: soft 21 as plain
+        # '21', and a finished soft hand (a soft double, say) as '20', not
+        # '10/20'. Read it as soft when the hard reading can't be one card but
+        # the soft one can (needs an ace in hand or the new card being the ace).
         if (bubble is not None and bubble.kind == "total" and not bubble.soft
-                and bubble.low == 21 and self.low is not None and self.n_cards > 0):
-            d_soft = 11 - self.low
-            if self.soft and self.low == 11:      # same soft 21 as before
+                and 12 <= bubble.low <= 21 and self.low is not None and self.n_cards > 0):
+            soft_low = bubble.low - 10
+            d_soft = soft_low - self.low
+            if bubble.low == 21 and self.soft and self.low == 11:   # same soft 21 as before
                 bubble = Bubble("total", 11, True)
-            elif 21 - self.low > 10 and 1 <= d_soft <= 10 and (self.soft or d_soft == 1):
-                bubble = Bubble("total", 11, True)
+            elif bubble.low - self.low > 10 and 1 <= d_soft <= 10 and (self.soft or d_soft == 1):
+                bubble = Bubble("total", soft_low, True)
         inf = infer_new_cards(self, bubble, pictures)
         if not inf.cards and (bubble is None or bubble == self.bubble):
             return inf

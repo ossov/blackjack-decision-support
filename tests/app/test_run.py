@@ -137,3 +137,19 @@ def test_the_advice_is_worded_by_the_proposals_local_model_unless_switched_off()
 
 def test_visible_is_off_unless_asked_for():
     assert parse_args([]).visible is False and parse_args(["--visible"]).visible is True
+
+
+def test_on_windows_the_single_copy_lock_uses_msvcrt(tmp_path, monkeypatch):
+    import sys
+    import types
+    from bjds.app import run as run_module
+    held = set()
+
+    def locking(fd, mode, nbytes):
+        if "app.lock" in held:                                       # one lock file in this test
+            raise OSError("locked")
+        held.add("app.lock")
+    monkeypatch.setitem(sys.modules, "fcntl", None)                  # no fcntl, as on Windows
+    monkeypatch.setitem(sys.modules, "msvcrt", types.SimpleNamespace(locking=locking, LK_NBLCK=2))
+    first = run_module.single_instance(tmp_path / "app.lock")
+    assert first is not None and run_module.single_instance(tmp_path / "app.lock") is None

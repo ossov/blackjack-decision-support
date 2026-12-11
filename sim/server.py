@@ -212,6 +212,17 @@ def open_page_unless_connected(sim: Sim, url: str, opener, wait: float = 2.5) ->
         opener(url)
 
 
+SHOES = Path(__file__).resolve().parent / "shoes"
+
+
+def resolve_shoe(value: str) -> Path:
+    """A scripted shoe by its short name in sim/shoes/ ("t1" -> sim/shoes/t1.json), or a file's path."""
+    path = Path(value)
+    if path.suffix == ".json" or path.exists():
+        return path
+    return SHOES / f"{value}.json"
+
+
 def parse_args(argv=None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description="Blackjack table simulator")
     p.add_argument("--seed", type=int, default=None, help="shoe seed to replay a game (default: random)")
@@ -228,8 +239,8 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("--no-browser", action="store_true", help="don't open the table page in the browser")
     p.add_argument("--dataset", action="store_true", help="save labelled card pictures")
     p.add_argument("--history", type=Path, default=None, help="simulator history file (.jsonl)")
-    p.add_argument("--shoe", type=Path, default=None,
-                   help="scripted shoe file (JSON) whose cards are dealt first, e.g. sim/shoes/16v10_low.json")
+    p.add_argument("--shoe", type=resolve_shoe, default=None,
+                   help="scripted shoe: a name in sim/shoes/ (e.g. 16v10_low) or a JSON file's path")
     args = p.parse_args(argv)
     args.seed = choose_seed(args.seed)
     return args

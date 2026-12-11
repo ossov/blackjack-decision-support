@@ -69,3 +69,16 @@ def test_misread_bubble_falls_back_to_the_picture():
     h = HandState("h")
     feed(h, "14")
     assert h.apply(parse_bubble("12"), [5]).cards == [5] and h.low == 19
+
+
+def test_a_soft_double_whose_bubble_shows_only_the_best_total_gives_the_right_card():
+    # A,6 doubled draws a 3: the finished hand shows "20", not "10/20" (seen live on the simulator)
+    hand = HandState("h")
+    assert feed(hand, "1/11", "7/17", "20") == [ACE, 6, 3]
+    assert not any(c is None for c in hand.cards)
+
+
+def test_a_soft_hand_whose_new_total_shows_as_best_only_still_reads_one_card():
+    assert feed(HandState("h"), "1/11", "8/18", "20") == [ACE, 7, 2]     # soft 18 hits a 2
+    assert feed(HandState("h"), "1/11", "5/15", "17") == [ACE, 4, 2]     # soft 15 doubles, draws a 2
+    assert feed(HandState("h"), "1/11", "7/17", "17") == [ACE, 6, 10]    # a real hard 17 is unchanged
